@@ -15,7 +15,7 @@ commit = "c4c387fdf145280b7253ede7bf992fe6fbb35359"
 name = "http"
 source = "git"
 git = "https://github.com/nv-lang/nova-http"
-pin = "version:>=0.1.0, <0.2.0"
+pin = "version:>=0.3.0, <0.4.0"
 commit = "53638fba444a1addfe8ab4af0a515d4cdb3e1acd"
 
 [[package]]

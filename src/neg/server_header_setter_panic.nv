@@ -3,9 +3,9 @@
 // пишет заголовки, которые задаёт САМ обработчик (не сеть) — невалидное имя/CR-LF
 // в значении = баг вызывающего → `insert(..)!!` паникует вместо тихого success.
 //
-// `!!` on a typed `Result[T, HttpError]` panics with the generic runtime
-// diagnostic fallback ("<typed err>"), not the error's own message text.
-// EXPECT_RUNTIME_PANIC <typed err>
+// Since the D85/№113 enforcement the setter panics with an explicit caller-bug
+// message ("header: invariant — …", server.nv), not the generic `!!` fallback.
+// EXPECT_RUNTIME_PANIC header: invariant
 
 module neg.server_header_setter_panic
 
