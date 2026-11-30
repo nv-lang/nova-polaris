@@ -121,6 +121,28 @@ test "openapi_json: named Record hoisted into components/schemas + \$ref, dedupe
     assert(doc.contains("\"required\":[\"id\",\"name\"]"))
 }
 
+// Registry №2122 / D175: the `Record` arm of `shape_to_schema` appends the
+// outer schema to a list that is ALREADY non-empty (the inner named Record
+// was hoisted first) -- through the fn's own `mut` binding, never through the
+// `ro` field `SchemaBuild.hoisted` (E_READONLY_FIELD on the old `built.hoisted.push`).
+test "openapi_json: nested named Records -> both hoisted, each exactly once, inner before outer" {
+    ro inner = TypeShape.Record("Address", [("city", TypeShape.Str)])
+    ro outer = TypeShape.Record("User", [("id", TypeShape.Int), ("home", inner)])
+    mut routes []RouteInfo = []RouteInfo.new()
+    routes.push(RouteInfo{ path: "/users", method: "GET", req_shape: None, resp_shape: Some(outer) })
+
+    ro doc = openapi_json(routes, "T", "1")
+    assert(count_occurrences(doc, "\"Address\":{\"type\":\"object\"") == 1)
+    assert(count_occurrences(doc, "\"User\":{\"type\":\"object\"") == 1)
+    assert(doc.contains("\"home\":{\"$ref\":\"#/components/schemas/Address\"}"))
+    // the hoisted list keeps its order: the inner schema (pushed by
+    // `record_props_schema`) precedes the outer one (pushed by the arm itself)
+    match (doc.find("\"Address\":{"), doc.find("\"User\":{")) {
+        (Some(a), Some(u)) => assert(a < u)
+        _ => assert(false)
+    }
+}
+
 test "openapi_json: Sum(Tagged) -> oneOf + discriminator.propertyName, variants hoisted too" {
     ro sum_shape = TypeShape.Sum("Shape", SumRepr.Tagged("kind"), [
         ("Circle", TypeShape.Record("Circle", [("radius", TypeShape.Float)])),

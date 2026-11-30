@@ -114,8 +114,13 @@ fn shape_to_schema(ts TypeShape, hoisted_in []HoistedSchema) -> SchemaBuild {
             } else {
                 mut built = record_props_schema(fields, hoisted_in)
                 ro required = required_names_json(fields)
-                built.hoisted.push(HoistedSchema{ name, schema: "{\"type\":\"object\",\"properties\":{${built.json}},\"required\":${required}}" })
-                SchemaBuild{ json: ref_json(name), hoisted: built.hoisted }
+                // The appended list is this fn's own `mut` binding (the same
+                // shape as the `Sum` branch below): `SchemaBuild.hoisted` is
+                // `ro` — a full freeze (D175), so a mut-method through it is
+                // E_READONLY_FIELD (registry #2122).
+                mut new_hoisted = built.hoisted
+                new_hoisted.push(HoistedSchema{ name, schema: "{\"type\":\"object\",\"properties\":{${built.json}},\"required\":${required}}" })
+                SchemaBuild{ json: ref_json(name), hoisted: new_hoisted }
             }
         }
         Sum(name, repr, variants) => {
