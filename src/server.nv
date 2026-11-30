@@ -251,7 +251,10 @@ export type StreamBody value { priv f fn() -> Option[[]u8] }
 #stable(since = "0.1")
 export type ServerResponse value {
     ro status     StatusCode
-    ro headers    HeaderMap
+    // mut: the handler-authored setters (@header server.nv, @set_cookie
+    // auth.nv) mutate the map through a mut receiver — D175/E_READONLY_FIELD
+    // (0.1.10, registry #2122) rejects a mut-method through a ro field.
+    mut headers   HeaderMap
     body          []u8
     ro stream     Option[StreamBody]
     background    Option[BackgroundTasks]
