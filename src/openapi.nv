@@ -68,7 +68,10 @@ import std.text
 // tuple-of-non-str-scalar Vec element shapes) ──────────────────────────────
 
 type HoistedSchema  value { ro name str, ro schema str }
-type SchemaBuild    value { ro json str, ro hoisted []HoistedSchema }
+// mut hoisted: the Record arm of shape_to_schema appends the accumulated
+// components/schemas through a mut binding — D175/E_READONLY_FIELD (0.1.10,
+// registry #2122, third site).
+type SchemaBuild    value { ro json str, mut hoisted []HoistedSchema }
 type OperationBuild value { ro json str, ro hoisted []HoistedSchema }
 type ParamEntry     value { ro name str, ro loc str, ro schema_json str }
 type ReqParts       value { ro params []ParamEntry, ro body_json Option[str], ro hoisted []HoistedSchema }
