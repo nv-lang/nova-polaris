@@ -254,6 +254,6 @@ export fn WebSocket consume @close(code u16, reason str) Net -> Result[(), WsErr
 // for `docs/plans/backlog-followups.md` registration (this worktree does not
 // touch the nova repo).
 #stable(since = "0.1")
-export fn WebSocket consume @cleanup(_outcome ScopeOutcome) -> () {
+export fn WebSocket consume @cleanup(_outcome ScopeOutcome) Net -> () {
     @stream.close()
 }
