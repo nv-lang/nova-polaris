@@ -39,7 +39,7 @@ type SharedLog value {
 
 fn SharedLog.new() -> SharedLog => { lock: Mutex.new(), lines: [] }
 
-fn SharedLog @push(line str) {
+fn SharedLog mut @push(line str) {
     consume g = @lock.lock()
     @lines.push(line)
 }
