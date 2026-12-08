@@ -14,6 +14,7 @@ import polaris.net.{ServerPolicy}
 import polaris.serve.{serve_router}
 import polaris.{StatusCode, HttpError}
 import std.net.{TcpListener}
+import std.runtime.sync.{Mutex}
 import std.encoding.serde.{Serialize, Deserialize}
 import std.encoding.json.{JsonValue}
 import std.crypto.jwt.{Jwt}
@@ -73,9 +74,49 @@ fn about_page() -> EmbeddedDir =>
         EmbeddedEntry { path: "index.html", data: "<h1>mini-service</h1><p>A trimmed RealWorld profile over Polaris. See /articles and /users.</p>".bytes() },
     ])
 
+/// The two lists live in ONE `#share` type under a `Mutex` (the recipe of
+/// example 03's `TodoStore`). `build_router` used to keep `mut users` /
+/// `mut articles` with five handlers closing over them: every connection's
+/// handler runs on its own fiber, so a registration and a login, or a
+/// `GET /articles` and a `POST /articles`, were a real race. A `#share` type
+/// tells the fiber-safety check the alias is safe — closures capturing
+/// `store` get no `Exclusive` marker (plan 279, D493).
+#share
+type MiniStore value priv {
+    mut lock     Mutex
+    mut users    Vec[str] // usernames only -- demo auth, not a real password store
+    mut articles Vec[Article]
+}
+
+fn MiniStore.new() -> MiniStore => { lock: Mutex.new(), users: [], articles: [] }
+
+/// Register a user — one action under the lock.
+fn MiniStore mut @add_user(username str) {
+    consume g = @lock.lock()
+    @users.push(username)
+}
+
+/// Whether the username is registered (demo auth: no password check).
+fn MiniStore @has_user(username str) -> bool {
+    consume g = @lock.lock()
+    ro found = @users.contains(username)
+    found
+}
+
+/// A copy of the articles for reading (pagination, lookup) — outside the lock.
+fn MiniStore @articles() -> Vec[Article] {
+    consume g = @lock.lock()
+    ro v = @articles
+    v
+}
+
+fn MiniStore mut @add_article(a Article) {
+    consume g = @lock.lock()
+    @articles.push(a)
+}
+
 fn build_router() Time -> Router {
-    mut users Vec[str] = Vec[str].new() // usernames only -- demo auth, not a real password store
-    mut articles Vec[Article] = Vec[Article].new()
+    mut store = MiniStore.new()
 
     Router.new()
         .use(logger(AccessLog.new()))
@@ -86,7 +127,7 @@ fn build_router() Time -> Router {
         .post("/users", fn(req ServerRequest) -> ServerResponse {
             match Json[NewUser].from_request(req) {
                 Ok(body) => {
-                    users.push(body.data().username)
+                    store.add_user(body.data().username)
                     ServerResponse.text(StatusCode.CREATED, mint_token(body.data().username))
                 }
                 Err(e) => e.into_response()
@@ -95,8 +136,7 @@ fn build_router() Time -> Router {
         .post("/users/login", fn(req ServerRequest) -> ServerResponse {
             match Json[NewUser].from_request(req) {
                 Ok(body) => {
-                    mut found = false
-                    for u in users { if u == body.data().username { found = true } }
+                    ro found = store.has_user(body.data().username)
                     if found { ServerResponse.text(StatusCode.OK, mint_token(body.data().username)) }
                     else { HttpError.new(Status(StatusCode.UNAUTHORIZED)).into_response() }
                 }
@@ -111,13 +151,13 @@ fn build_router() Time -> Router {
             get(fn(req ServerRequest) -> ServerResponse {
                 ro limit = match (req.query_param("limit") ?? "20").to_int() { Ok(n) => n, Err(_) => 20 }
                 ro offset = match (req.query_param("offset") ?? "0").to_int() { Ok(n) => n, Err(_) => 0 }
-                ServerResponse.json(StatusCode.OK, paginate(articles, limit, offset))
+                ServerResponse.json(StatusCode.OK, paginate(store.articles(), limit, offset))
             }).post(fn(req ServerRequest) -> ServerResponse {
                 match Bearer.from_request(req) {
                     Ok(_) => match Json[NewArticle].from_request(req) {
                         Ok(body) => {
                             ro created = Article { slug: slugify(body.data().title), title: body.data().title, body: body.data().body, author: "demo" }
-                            articles.push(created)
+                            store.add_article(created)
                             ServerResponse.json(StatusCode.CREATED, created)
                         }
                         Err(e) => e.into_response()
@@ -128,7 +168,7 @@ fn build_router() Time -> Router {
         .get("/articles/{slug}", fn(req ServerRequest) -> ServerResponse {
             ro slug = req.param("slug") ?? ""
             mut found Option[Article] = None
-            for a in articles { if a.slug == slug { found = Some(a) } }
+            for a in store.articles() { if a.slug == slug { found = Some(a) } }
             match found {
                 Some(a) => ServerResponse.json(StatusCode.OK, a)
                 None    => not_found()
