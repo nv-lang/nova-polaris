@@ -35,6 +35,14 @@ import std.io.{println}
 // `mut`-captured value silently shared across handler fibers) is tracked
 // separately for the integrator, `[M-router-handler-mut-capture-escape-
 // soundness]` — not this package's own remit.
+//
+// `#share` is the declaration the fiber-safety check reads (plan 279, D493):
+// an alias of a `#share` type is safe to hold from another fiber, so the
+// `/work` background task and the `/log` handler below close over `log`
+// without the check treating the capture as exclusive. Without it the type
+// is safe only by convention — a Mutex inside, nothing on the type that
+// says so.
+#share
 type SharedLog value {
     priv lock  Mutex
     priv lines []str

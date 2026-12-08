@@ -13,6 +13,7 @@ import polaris.serve.{serve_router}
 import polaris.{StatusCode, HttpError}
 import polaris.{openapi_handler}
 import std.net.{TcpListener}
+import std.runtime.sync.{Mutex}
 import std.encoding.serde.{Serialize, Deserialize}
 import std.reflect.{Reflect, TypeShape}
 import std.io.{println}
@@ -129,6 +130,62 @@ fn add_note(req AddNoteReq, items Vec[Todo]) -> ServerResponse {
     }
 }
 
+/// The counter and the list live in ONE `#share` type under a `Mutex` (the
+/// recipe of `polaris`'s own `#share` wrappers and of example 09's
+/// `SharedLog`). `build_router` used to keep `mut items` / `mut next_id`
+/// with five handlers closing over them: every connection's handler runs on
+/// its own fiber, so two `next_id += 1` were a real race. A `#share` type
+/// tells the fiber-safety check the alias is safe — closures capturing
+/// `store` get no `Exclusive` marker (plan 279, D493).
+#share
+type TodoStore value priv {
+    mut lock    Mutex
+    mut items   Vec[Todo]
+    mut next_id int
+}
+
+fn TodoStore.new() -> TodoStore => { lock: Mutex.new(), items: [], next_id: 1 }
+
+/// A copy of the list for reading (serialization) — outside the lock.
+fn TodoStore @list() -> Vec[Todo] {
+    consume g = @lock.lock()
+    ro v = @items
+    v
+}
+
+/// Take the next id and store the todo — one action under the lock.
+fn TodoStore mut @create(title str) -> Todo {
+    consume g = @lock.lock()
+    ro created = Todo { id: @next_id, title, done: false }
+    @next_id += 1
+    @items.push(created)
+    created
+}
+
+fn TodoStore mut @replace(id int, title str, done bool) -> Option[Todo] {
+    consume g = @lock.lock()
+    ro updated = Todo { id, title, done }
+    mut i = 0
+    mut found = false
+    while i < @items.len() && !found {
+        ro existing = @items[i]
+        if existing.id == id { @items[i] = updated; found = true }
+        i += 1
+    }
+    if found { Some(updated) } else { None }
+}
+
+fn TodoStore mut @remove(id int) -> bool {
+    consume g = @lock.lock()
+    mut i = 0
+    mut removed = false
+    while i < @items.len() && !removed {
+        ro existing = @items[i]
+        if existing.id == id { ro _ = @items.remove(i); removed = true } else { i += 1 }
+    }
+    removed
+}
+
 fn not_found() -> ServerResponse => HttpError.new(Status(StatusCode.NOT_FOUND)).into_response()
 
 fn bad_request() -> ServerResponse => HttpError.new(Status(StatusCode.BAD_REQUEST)).into_response()
@@ -141,8 +198,7 @@ fn find_by_id(items Vec[Todo], id int) -> Option[Todo] {
 }
 
 fn build_router() -> Router {
-    mut items Vec[Todo] = Vec[Todo].new()
-    mut next_id = 1
+    mut store = TodoStore.new()
 
     // Every path that carries MORE THAN ONE HTTP method here is registered
     // as ONE explicit `MethodRouter` chain (`get(h).post(h2)`, `get(h).put(
@@ -158,13 +214,11 @@ fn build_router() -> Router {
     // one of its paths carries 2-3 methods over the same captured state.
     mut app = Router.new()
         .route("/todos",
-            get(fn(req ServerRequest) -> ServerResponse => ServerResponse.json(StatusCode.OK, items))
+            get(fn(req ServerRequest) -> ServerResponse => ServerResponse.json(StatusCode.OK, store.list()))
             .post(fn(req ServerRequest) -> ServerResponse {
                 match Json[NewTodo].from_request(req) {
                     Ok(body) => {
-                        ro created = Todo { id: next_id, title: body.data().title, done: false }
-                        next_id += 1
-                        items.push(created)
+                        ro created = store.create(body.data().title)
                         ServerResponse.json(StatusCode.CREATED, created)
                     }
                     Err(e) => e.into_response()
@@ -173,7 +227,7 @@ fn build_router() -> Router {
         .route("/todos/{id}",
             get(fn(req ServerRequest) -> ServerResponse {
                 match (req.param("id") ?? "").to_int() {
-                    Ok(id) => match find_by_id(items, id) {
+                    Ok(id) => match find_by_id(store.list(), id) {
                         Some(t) => ServerResponse.json(StatusCode.OK, t)
                         None    => not_found()
                     }
@@ -181,38 +235,20 @@ fn build_router() -> Router {
                 }
             }).put(fn(req ServerRequest) -> ServerResponse {
                 match (req.param("id") ?? "").to_int() {
-                    Ok(id) => match find_by_id(items, id) {
-                        Some(_) => match Json[TodoUpdate].from_request(req) {
-                            Ok(body) => {
-                                ro updated = Todo { id, title: body.data().title, done: body.data().done }
-                                mut i = 0
-                                mut done_updating = false
-                                while i < items.len() && !done_updating {
-                                    ro existing = items[i]
-                                    if existing.id == id { items[i] = updated; done_updating = true }
-                                    i += 1
-                                }
-                                ServerResponse.json(StatusCode.OK, updated)
+                    Ok(id) => match Json[TodoUpdate].from_request(req) {
+                            Ok(body) => match store.replace(id, body.data().title, body.data().done) {
+                                Some(updated) => ServerResponse.json(StatusCode.OK, updated)
+                                None          => not_found()
                             }
                             Err(e) => e.into_response()
-                        }
-                        None => not_found()
                     }
                     Err(_) => bad_request()
                 }
             }).delete(fn(req ServerRequest) -> ServerResponse {
                 match (req.param("id") ?? "").to_int() {
-                    Ok(id) => match find_by_id(items, id) {
-                        Some(_) => {
-                            mut i = 0
-                            mut removed = false
-                            while i < items.len() && !removed {
-                                ro existing = items[i]
-                                if existing.id == id { ro _ = items.remove(i); removed = true } else { i += 1 }
-                            }
-                            ServerResponse.empty(StatusCode.NO_CONTENT)
-                        }
-                        None => not_found()
+                    Ok(id) => {
+                        ro _ = store.remove(id)
+                        ServerResponse.empty(StatusCode.NO_CONTENT)
                     }
                     Err(_) => bad_request()
                 }
@@ -229,7 +265,7 @@ fn build_router() -> Router {
     // ручного адаптер-замыкания и hand-built `req_shape` больше нет.
     // Хендлер-замыкание ниже лишь протаскивает захваченное состояние
     // примера `items` в top-level `add_note` (не языковое ограничение).
-    app.post_typed_h[AddNoteReq]("/todos/{id}/note", fn(req AddNoteReq) -> ServerResponse => add_note(req, items))!!
+    app.post_typed_h[AddNoteReq]("/todos/{id}/note", fn(req AddNoteReq) -> ServerResponse => add_note(req, store.list()))!!
 
     // Plan 222.8 Ф.3 — `/openapi.json`, EXPLICIT registration ("одна
     // дверь", no magic in `serve_router`). Introspected AFTER every other
