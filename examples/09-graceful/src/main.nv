@@ -28,7 +28,10 @@ import std.io.{println}
 // semantics field — every copy aliases the SAME lock and the SAME `Vec`):
 // `@push`/`@last` both take the lock for the full read-modify/read, same
 // `Mutex.@lock()`/`MutexGuard.@unlock()` shape `std/runtime/sync_test.nv`'s
-// own `Mutex` test uses. Compiler-enforcement for THIS class of bug (a
+// own `Mutex` test uses. `@push` is `mut @` (like `MetricsRegistry mut
+// @record_counter`): `@lines.push` mutates a field of the receiver, and the
+// root of a mut-method chain must be `mut` — for `@` too (D35, D175; Oracle
+// registry 221.1 #1636, enforced since 2026-10-02). Compiler-enforcement for THIS class of bug (a
 // `mut`-captured value silently shared across handler fibers) is tracked
 // separately for the integrator, `[M-router-handler-mut-capture-escape-
 // soundness]` — not this package's own remit.
@@ -39,7 +42,7 @@ type SharedLog value {
 
 fn SharedLog.new() -> SharedLog => { lock: Mutex.new(), lines: [] }
 
-fn SharedLog @push(line str) {
+fn SharedLog mut @push(line str) {
     consume g = @lock.lock()
     @lines.push(line)
 }
