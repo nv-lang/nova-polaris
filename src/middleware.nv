@@ -90,7 +90,7 @@ module polaris
 /// main; see this file's own history for the record-wrapper rationale this
 /// superseded.
 #stable(since = "0.1")
-export type Middleware fn(Handler) -> Handler
+export type Middleware[E forbid Exclusive] fn(Handler[E]) -> Handler[E]
 
 /// Wrap a closure as a `Middleware` (POWER form: the outer closure runs once
 /// per composition — use it for middleware with one-time setup work; for the

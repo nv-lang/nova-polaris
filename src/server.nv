@@ -535,7 +535,7 @@ export fn ServerResponse @status_code() -> int => @status.code()
 /// — spell handlers closure-FULL (`fn(req ServerRequest) -> ServerResponse`),
 /// same known limitation middleware_test.nv documents for bare fn-types.
 #stable(since = "0.1")
-export type Handler fn(ServerRequest) -> ServerResponse
+export type Handler[E forbid Exclusive] fn(ServerRequest) E -> ServerResponse
 
 // ── serve_once: the pure request→response driver (mock-testable, no sockets) ──
 //
