@@ -229,3 +229,45 @@ fn capture_push(mutex Mutex, mut lines []str, msg str) {
     consume g = mutex.lock()
     lines.push(msg)
 }
+
+/// The `#share` sink for `capture_log_shared` (plan 279, D493): the lines
+/// under their own `Mutex`, so a handler closing over it gets no `Exclusive`
+/// marker. The plain `[]str` of `capture_log` is not `#share`; an `Effect`
+/// over it is inferred `Exclusive` and is refused when its ops run in
+/// another fiber (point "handler" of D441 §3).
+#stable(since = "0.1")
+#share
+export type SharedLines value priv {
+    priv lock  Mutex
+    priv lines []str
+}
+
+#stable(since = "0.1")
+export fn SharedLines.new() -> SharedLines => { lock: Mutex.new(), lines: [] }
+
+/// A copy of the lines so far — outside the lock.
+#stable(since = "0.1")
+export fn SharedLines @lines() -> []str {
+    consume g = @lock.lock()
+    ro v = @lines
+    v
+}
+
+/// `capture_log` over a `SharedLines` sink: same handler, same order, but
+/// the value is safe to carry across a fiber boundary (`serve_policy_smoke`
+/// installs it around an accept loop whose detached connections log).
+#stable(since = "0.1")
+export fn capture_log_shared(mut sink SharedLines) -> Effect[Log] {
+    effect Log {
+        trace(msg str) -> () { sink.push(msg) }
+        debug(msg str) -> () { sink.push(msg) }
+        info(msg str)  -> () { sink.push(msg) }
+        warn(msg str)  -> () { sink.push(msg) }
+        error(msg str) -> () { sink.push(msg) }
+    }
+}
+
+fn SharedLines mut @push(msg str) {
+    consume g = @lock.lock()
+    @lines.push(msg)
+}

@@ -9,6 +9,7 @@ module polaris.static_test
 
 import polaris.static.{Static, serve_path, static_handler}
 import polaris.{Router, route_once, ServerRequest, ServerResponse}
+import std.runtime.sync.{Mutex}
 
 // Sorted by path — `EmbeddedDir.new` contract (entries sorted, unique).
 fn fixture() -> EmbeddedDir =>
@@ -182,13 +183,35 @@ test "static: TWO chained static_handler() registrations both serve correctly (�
 // Minimal ServerRequest for direct serve_path calls (no conditional headers).
 // Built by parsing a real GET through the shared wire parser — keeps this
 // module free of ServerRequest construction details.
+//
+// The request the handler saw lives in a `#share` cell under a `Mutex` (plan
+// 279, D493): a handler closing over a bare `mut` local is inferred
+// `Exclusive` and is refused by the `Handler[E forbid Exclusive]` slot.
+#share
+type CapturedRequest value priv {
+    priv lock Mutex
+    priv req  Option[ServerRequest]
+}
+
+fn CapturedRequest.new() -> CapturedRequest => { lock: Mutex.new(), req: None }
+
+fn CapturedRequest mut @keep(req ServerRequest) {
+    consume g = @lock.lock()
+    @req = Some(req)
+}
+
+fn CapturedRequest @seen() -> Option[ServerRequest] {
+    consume g = @lock.lock()
+    @req
+}
+
 fn ServerRequest_stub() -> ServerRequest {
     mut r = Router.new()
     // route_once path would need a Router; parse via a capturing handler instead.
-    mut captured Option[ServerRequest] = None
-    r.get("/probe", fn(req ServerRequest) -> ServerResponse { captured = Some(req); ServerResponse.empty(200) })!!
+    mut captured = CapturedRequest.new()
+    r.get("/probe", fn(req ServerRequest) -> ServerResponse { captured.keep(req); ServerResponse.empty(200) })!!
     ro _ = route_once(r, "GET /probe HTTP/1.1\r\nHost: x\r\n\r\n".bytes())
-    match captured {
+    match captured.seen() {
         Some(req) => req
         None      => panic("stub request not captured")
     }

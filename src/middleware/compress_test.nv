@@ -7,6 +7,7 @@ module middleware.compress_test
 
 import polaris.middleware.compress.{compression}
 import polaris.{Router, route_once, ServerResponse, StreamBody}
+import std.runtime.sync.{Mutex}
 import compress.{gzip_decode, CompressLevel}
 
 // ~2600 bytes of highly-compressible text (above the 1024 default threshold).
@@ -37,14 +38,33 @@ fn hdr(resp ServerResponse, name str) -> str {
     }
 }
 
-// The canned RESPONSE is captured by value (struct copied to a local before
-// capture — [M-16]-family discipline; a captured raw fn-param would hit the
-// bogus-direct-call bug, see middleware/log.nv).
+// The canned RESPONSE is captured by value (struct copied before capture —
+// [M-16]-family discipline; a captured raw fn-param would hit the
+// bogus-direct-call bug, see middleware/log.nv). It travels in a `#share`
+// cell under a `Mutex` (plan 279, D493): with the copy AND the parameter
+// both alive the closure had two holders behind it, was inferred
+// `Exclusive`, and `Handler[E forbid Exclusive]` refused the registration.
+#share
+type Canned value priv {
+    priv lock Mutex
+    priv resp Option[ServerResponse]
+}
+
+fn Canned.new(resp ServerResponse) -> Canned => { lock: Mutex.new(), resp: Some(resp) }
+
+fn Canned @response() -> ServerResponse {
+    consume g = @lock.lock()
+    match @resp {
+        Some(r) => r
+        None    => ServerResponse.empty(500)
+    }
+}
+
 fn routed_resp(resp ServerResponse, min_size int = 1024, level CompressLevel = CompressLevel.default()) -> Router {
     mut r = Router.new()
     r.use(compression(min_size: min_size, level: level))
-    ro rr = resp
-    r.get("/x", fn(_req ServerRequest) -> ServerResponse => rr)!!
+    ro rr = Canned.new(resp)
+    r.get("/x", fn(_req ServerRequest) -> ServerResponse => rr.response())!!
     r
 }
 

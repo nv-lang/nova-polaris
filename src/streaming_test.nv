@@ -111,7 +111,30 @@ test "server: empty stream (zero chunks) still writes head + terminator" {
 // (e.g. "row N changed" signals mapped to pre-rendered payloads is a normal
 // SSE shape too).
 
+import std.runtime.sync.{Mutex}
+
 fn chan_events() -> [][]u8 => [sse_event("msg", "first"), sse_event("msg", "second")]
+
+/// A stream body on its way into a handler, in a `#share` cell under a
+/// `Mutex` (plan 279, D493). `StreamBody` is an ordinary value: a handler
+/// closing over it while the frame still holds it had two holders behind the
+/// closure, which was inferred `Exclusive` and refused by
+/// `Handler[E forbid Exclusive]` at the registration line.
+#share
+type CannedBody value priv {
+    priv lock Mutex
+    priv body Option[StreamBody]
+}
+
+fn CannedBody.new(body StreamBody) -> CannedBody => { lock: Mutex.new(), body: Some(body) }
+
+fn CannedBody @stream() -> StreamBody {
+    consume g = @lock.lock()
+    match @body {
+        Some(b) => b
+        None    => stream_body(|| None)
+    }
+}
 
 test "server: streaming response driven by a ChanReader producer" {
     ro { tx, rx } = Channel[int].new(4)
@@ -119,14 +142,14 @@ test "server: streaming response driven by a ChanReader producer" {
     tx.send(1)
     tx.close()
     ro events = chan_events()
-    ro producer = stream_body(|| {
+    ro producer = CannedBody.new(stream_body(|| {
         match rx.recv() {
             Some(idx) => Some(events[idx])
             None      => None
         }
-    })
+    }))
     mut r = Router.new()
-    r.get("/chan", fn(req ServerRequest) -> ServerResponse => ServerResponse.sse(producer))!!
+    r.get("/chan", fn(req ServerRequest) -> ServerResponse => ServerResponse.sse(producer.stream()))!!
     ro req = "GET /chan HTTP/1.1\r\nHost: x\r\n\r\n".bytes()
     ro wire []u8 = serve_once(r, req)
     ro s = unsafe { wire.to_str_unchecked() }

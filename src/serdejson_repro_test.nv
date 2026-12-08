@@ -15,6 +15,7 @@
 module polaris.serdejson_repro_test
 
 import polaris.{Router, ServerResponse, serve_once}
+import std.runtime.sync.{Mutex}
 import std.encoding.serde.{Serialize, Deserialize, Serializer, Deserializer, SerError, DeError}
 import http.serdejson.{json_decode_body}
 
@@ -24,16 +25,43 @@ type ReqWidget value {
     ro name str
 }
 
+/// What the handler decoded: a `#share` cell under a `Mutex` (plan 279, D493).
+/// A handler closing over a bare `mut` local is inferred `Exclusive` and is
+/// refused by the `Handler[E forbid Exclusive]` slot; a `#share` type gets no
+/// marker.
+#share
+type Decoded value priv {
+    priv lock     Mutex
+    priv got_id   int
+    priv got_name str
+}
+
+fn Decoded.new() -> Decoded => { lock: Mutex.new(), got_id: 0, got_name: "" }
+
+fn Decoded mut @record(id int, name str) {
+    consume g = @lock.lock()
+    @got_id = id
+    @got_name = name
+}
+
+fn Decoded @decoded_id() -> int {
+    consume g = @lock.lock()
+    @got_id
+}
+
+fn Decoded @decoded_name() -> str {
+    consume g = @lock.lock()
+    @got_name
+}
+
 test "typed request body: json_decode_body[T] decodes ServerRequest.body_bytes() in the server CU" {
     ro req = "POST /w HTTP/1.1\r\nHost: x\r\nContent-Length: 24\r\n\r\n{\"id\":7,\"name\":\"gizmo\"}".bytes()
-    mut got_id = 0
-    mut got_name = ""
+    mut got = Decoded.new()
     mut router = Router.new()
     router.post("/w", fn(r ServerRequest) -> ServerResponse {
         match json_decode_body[ReqWidget](r.body_bytes()) {
             Ok(w) => {
-                got_id = w.id
-                got_name = w.name
+                got.record(w.id, w.name)
                 ServerResponse.text(200, "ok")
             }
             Err(_) => ServerResponse.text(400, "bad")
@@ -42,6 +70,6 @@ test "typed request body: json_decode_body[T] decodes ServerRequest.body_bytes()
     ro wire []u8 = serve_once(router, req)
     ro s = unsafe { wire.to_str_unchecked() }
     assert(s.contains("200"))
-    assert(got_id == 7)
-    assert(got_name == "gizmo")
+    assert(got.decoded_id() == 7)
+    assert(got.decoded_name() == "gizmo")
 }
