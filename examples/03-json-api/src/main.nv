@@ -246,9 +246,12 @@ fn build_router() -> Router {
                 }
             }).delete(fn(req ServerRequest) -> ServerResponse {
                 match (req.param("id") ?? "").to_int() {
-                    Ok(id) => {
-                        ro _ = store.remove(id)
-                        ServerResponse.empty(StatusCode.NO_CONTENT)
+                    // `remove` runs find-and-remove under ONE lock take, so
+                    // the answer is the one of the pre-store code: 204 when
+                    // the todo was there, 404 when it was not.
+                    Ok(id) => match store.remove(id) {
+                        true  => ServerResponse.empty(StatusCode.NO_CONTENT)
+                        false => not_found()
                     }
                     Err(_) => bad_request()
                 }
