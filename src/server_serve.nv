@@ -47,7 +47,7 @@ module polaris
 /// happens if a `http.servernet`-importing wrapper is added HERE instead of
 /// in `http.serve`.
 #stable(since = "0.1")
-export fn router_callback(router Router) -> fn([]u8) -> ServerResponse => |raw| route_once(router, raw)
+export fn router_callback(router Router) -> fn([]u8) forbid Exclusive -> ServerResponse => |raw| route_once(router, raw)
 
 /// Same as `router_callback`, but closes over a `MultipartLimits` snapshot
 /// (`[M-222.11-multipart-limits-not-wired-to-serverpolicy]`) instead of
@@ -56,7 +56,7 @@ export fn router_callback(router Router) -> fn([]u8) -> ServerResponse => |raw| 
 /// available to pass here; see `route_once_with_multipart_limits`'s own
 /// doc-comment (`server.nv`) for the full channel.
 #stable(since = "0.1")
-export fn router_callback_with_limits(router Router, limits MultipartLimits) -> fn([]u8) -> ServerResponse {
+export fn router_callback_with_limits(router Router, limits MultipartLimits) -> fn([]u8) forbid Exclusive -> ServerResponse {
     // Destructure `limits` into three PLAIN `int`s BEFORE building the
     // closure, and DO NOT capture the `MultipartLimits` record itself —
     // `[M-closure-capture-value-struct-ptr-abi-mismatch]` (found wiring this

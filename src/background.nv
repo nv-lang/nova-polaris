@@ -83,7 +83,7 @@ import std.concurrency.supervisor as sup
 /// (`[]u8`/`HeaderMap`): копия шарит те же `tasks`.
 #stable(since = "0.1")
 export type BackgroundTasks value priv {
-    tasks []fn() -> ()
+    tasks []fn() forbid Exclusive -> ()
 }
 
 /// Empty collector; panics/failed tasks log via the ambient `Log` effect
@@ -95,7 +95,7 @@ export fn BackgroundTasks.new() -> BackgroundTasks => { tasks: [] }
 /// Queue a task — FIFO order preserved (fluent chain, D117: mutate-in-place
 /// + `-> @`, mirrors `ServerResponse mut @header`/`Cors mut @allow_origin`).
 #stable(since = "0.1")
-export fn BackgroundTasks mut @add(task fn() -> ()) -> @ {
+export fn BackgroundTasks mut @add(task fn() forbid Exclusive -> ()) -> @ {
     @tasks.push(task)
 }
 

@@ -180,7 +180,7 @@ type ConnStep enum
 // `--strict-effects`) and answers per `policy.panic_response()`:
 // `InternalError500` -> writes a 500 (in THIS, the un-panicked caller fiber —
 // the spawn already exited), `Close` -> writes nothing.
-fn run_request(mut s TcpStream, handler fn([]u8) -> ServerResponse, raw []u8, policy ServerPolicy, keep_alive bool) Net Time -> ConnStep {
+fn run_request[E forbid Exclusive](mut s TcpStream, handler fn([]u8) E -> ServerResponse, raw []u8, policy ServerPolicy, keep_alive bool) Net Time -> ConnStep {
     // №173: былое обоснование «legal per D416§2 serialization» ОПРОВЕРГНУТО
     // перезамером (5/10 падений пин-фикстуры) — carve-out отозван, флаг и
     // текст идут через синхронизированные типы (белый список D441).
@@ -348,7 +348,7 @@ fn write_stream_chunks_keepalive(mut s TcpStream, resp ServerResponse) Net -> Re
 // (starts at 0, passed to `read_one_request` so `should_keep_alive` can
 // enforce `max_requests_per_conn`).
 #stable(since = "0.1")
-export fn serve_connection(consume stream TcpStream, handler fn([]u8) -> ServerResponse, policy ServerPolicy) Net Time -> Result[(), NetError] {
+export fn serve_connection[E forbid Exclusive](consume stream TcpStream, handler fn([]u8) E -> ServerResponse, policy ServerPolicy) Net Time -> Result[(), NetError] {
     mut served_count = 0
     mut keep_going = true
     mut final_result Result[(), NetError] = Ok(())
@@ -564,7 +564,7 @@ export fn serve_connection(consume stream TcpStream, handler fn([]u8) -> ServerR
 // Both smokes PASS on this merged shape.
 
 #stable(since = "0.1")
-export fn serve(consume listener TcpListener, handler fn([]u8) -> ServerResponse, policy ServerPolicy, stop Option[CancelToken] = None) Net Time Detach {
+export fn serve[E forbid Exclusive](consume listener TcpListener, handler fn([]u8) E -> ServerResponse, policy ServerPolicy, stop Option[CancelToken] = None) Net Time Detach {
     mut inflight = Semaphore.new(policy.max_inflight())
     mut reject_log = RejectLog.new()
     // A caller that passed no token still gets the same code path: a fresh
