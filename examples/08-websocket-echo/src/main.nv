@@ -30,7 +30,7 @@ fn ws_echo_handler(req ServerRequest) -> ServerResponse {
             // resolution error at every `.recv()`/`.send()`/`.close()` call
             // below (found compiling this file); `ws_upgrade_hijack_smoke.nv`
             // sidesteps the same clash the identical way (`mut w = ws`).
-            mut w = sock
+            consume w = sock
             mut running = true
             while running {
                 match w.recv() {
