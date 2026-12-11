@@ -100,19 +100,21 @@ fn MiniStore @has_user(username str) -> bool {
 fn MiniStore @articles_page(limit int, offset int) -> Vec[Article] {
     consume g = @lock.lock()
     ro n = @articles.len()
-    ro start = offset.max(0).min(n)
+    ro start = offset.clamp(0, n)
     ro end = (start + limit).min(n)
     @articles[start..end].clone()
 }
 
-/// The article with this slug, or `None` -- read under the lock, the same way.
+/// The FIRST article with this slug, or `None` -- read under the lock, the
+/// same way. Slugs are not unique here (two posts with one title give one
+/// slug), so `position` -- the first index that satisfies the predicate --
+/// and not the last match decides.
 fn MiniStore @article(slug str) -> Option[Article] {
     consume g = @lock.lock()
-    mut found Option[Article] = None
-    for a in @articles {
-        if a.slug == slug { found = Some(a.clone()) }
+    match @articles.position(|a| a.slug == slug) {
+        Some(i) => Some(@articles[i].clone())
+        None    => None
     }
-    found
 }
 
 fn MiniStore mut @add_article(a Article) {
