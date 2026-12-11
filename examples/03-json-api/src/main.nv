@@ -18,7 +18,7 @@ import std.encoding.serde.{Serialize, Deserialize}
 import std.reflect.{Reflect, TypeShape}
 import std.io.{println}
 
-#impl(Serialize + Deserialize)
+#impl(Serialize + Deserialize + Clone)
 type Todo value { ro id int, ro title str, ro done bool }
 
 // Separate input shapes: a client creating a todo supplies only a title; a
@@ -146,11 +146,15 @@ type TodoStore value priv {
 
 fn TodoStore.new() -> TodoStore => { lock: Mutex.new(), items: [], next_id: 1 }
 
-/// A copy of the list for reading (serialization) — outside the lock.
+/// A copy of the list for reading (serialization) — made under the lock.
+///
+/// `@items` is an alias of the list, not a copy (D230): returned as is, it
+/// would be read after the unlock while `@create` / `@replace` / `@remove`
+/// write to the same list on another fiber. `.clone()` is an owned copy.
 fn TodoStore @list() -> Vec[Todo] {
     consume g = @lock.lock()
-    ro v = @items
-    v
+    ro snapshot = @items.clone()
+    snapshot
 }
 
 /// Take the next id and store the todo — one action under the lock.

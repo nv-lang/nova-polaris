@@ -22,7 +22,7 @@ import std.io.{println}
 
 // ── domain ────────────────────────────────────────────────────────────
 
-#impl(Serialize + Deserialize)
+#impl(Serialize + Deserialize + Clone)
 type Article value { ro slug str, ro title str, ro body str, ro author str }
 
 #impl(Deserialize)
@@ -49,20 +49,6 @@ fn slugify(title str) -> str {
         if c == ' ' { sb.append("-") } else { sb.append(c.to_str()) }
     }
     sb.into_str()
-}
-
-fn paginate(items Vec[Article], limit int, offset int) -> Vec[Article] {
-    mut out Vec[Article] = Vec[Article].new()
-    mut i = 0
-    mut emitted = 0
-    for a in items {
-        if i >= offset && emitted < limit {
-            out.push(a)
-            emitted += 1
-        }
-        i += 1
-    }
-    out
 }
 
 fn not_found() -> ServerResponse => HttpError.new(Status(StatusCode.NOT_FOUND)).into_response()
@@ -103,11 +89,34 @@ fn MiniStore @has_user(username str) -> bool {
     found
 }
 
-/// A copy of the articles for reading (pagination, lookup) — outside the lock.
-fn MiniStore @articles() -> Vec[Article] {
+/// One page of the articles, read under the lock.
+///
+/// Nothing that refers to the store leaves the lock: `@articles` is an alias
+/// of the list, not a copy of it (D230), so a `Vec` built from it and read
+/// after the unlock would race a `@add_article` on another fiber. Each
+/// element is `.clone()`d -- an owned value that shares nothing with the
+/// store. Only the page is cloned, not the whole list.
+fn MiniStore @articles_page(limit int, offset int) -> Vec[Article] {
     consume g = @lock.lock()
-    ro v = @articles
-    v
+    mut out Vec[Article] = Vec[Article].new()
+    mut i = 0
+    for a in @articles {
+        if i >= offset && out.len() < limit {
+            out.push(a.clone())
+        }
+        i += 1
+    }
+    out
+}
+
+/// The article with this slug, or `None` -- read under the lock, the same way.
+fn MiniStore @article(slug str) -> Option[Article] {
+    consume g = @lock.lock()
+    mut found Option[Article] = None
+    for a in @articles {
+        if a.slug == slug { found = Some(a.clone()) }
+    }
+    found
 }
 
 fn MiniStore mut @add_article(a Article) {
@@ -151,7 +160,7 @@ fn build_router() Time -> Router {
             get(fn(req ServerRequest) -> ServerResponse {
                 ro limit = match (req.query_param("limit") ?? "20").to_int() { Ok(n) => n, Err(_) => 20 }
                 ro offset = match (req.query_param("offset") ?? "0").to_int() { Ok(n) => n, Err(_) => 0 }
-                ServerResponse.json(StatusCode.OK, paginate(store.articles(), limit, offset))
+                ServerResponse.json(StatusCode.OK, store.articles_page(limit, offset))
             }).post(fn(req ServerRequest) -> ServerResponse {
                 match Bearer.from_request(req) {
                     Ok(_) => match Json[NewArticle].from_request(req) {
@@ -167,8 +176,7 @@ fn build_router() Time -> Router {
             }))!!
         .get("/articles/{slug}", fn(req ServerRequest) -> ServerResponse {
             ro slug = req.param("slug") ?? ""
-            mut found Option[Article] = None
-            for a in store.articles() { if a.slug == slug { found = Some(a) } }
+            ro found = store.article(slug)
             match found {
                 Some(a) => ServerResponse.json(StatusCode.OK, a)
                 None    => not_found()
