@@ -34,7 +34,7 @@ fn build_router() -> Router =>
 /// (`../README.md#why-every-main-looks-the-same-shape`) — `serve_tls`
 /// blocks, running the accept-loop-plus-handshake directly in `main`'s own
 /// fiber, no `supervised { spawn { ... } }` wrapper needed.
-fn main() Net Time Detach Log -> () {
+fn main() Net Time Detach Log Io -> () {
     ro app = build_router()
     ro cfg = ServerConfig.new(server_cert(), server_key())
     println("listening on https://127.0.0.1:18093 — press Ctrl+C to stop (self-signed cert: curl -k / browser warning is expected)")

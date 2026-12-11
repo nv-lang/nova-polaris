@@ -23,7 +23,7 @@ fn build_router() -> Router =>
 /// The canonical production shape (serving.md/overview.md): `main` IS the
 /// accept loop, no `supervised { spawn { ... } }` wrapper needed — main-body
 /// runs as its own fiber, so a blocking `serve_router` call works directly.
-fn main() Net Time Detach -> () {
+fn main() Net Time Detach Io -> () {
     ro app = build_router()
     consume listener = TcpListener.bind("0.0.0.0:18082")!!
     println("listening on http://127.0.0.1:18082 — press Ctrl+C to stop")

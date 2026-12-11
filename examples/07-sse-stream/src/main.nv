@@ -50,7 +50,7 @@ fn build_router() -> Router =>
 /// (`polaris.net.serve_connection`'s `write_response_keepalive` checks
 /// `resp.is_streaming()`) as it does over the single-shot
 /// `handle_connection_router` — no special-casing needed here.
-fn main() Net Time Detach -> () {
+fn main() Net Time Detach Io -> () {
     ro app = build_router()
     consume listener = TcpListener.bind("0.0.0.0:18088")!!
     println("listening on http://127.0.0.1:18088 — press Ctrl+C to stop")

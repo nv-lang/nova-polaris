@@ -125,7 +125,7 @@ fn build_router() -> Router {
 /// also where `ServerPolicy`'s admission control (`max_inflight`), deadlines,
 /// and recover-500 (a caught handler panic -> `policy.panic_response()`)
 /// actually take effect, over the real accept loop.
-fn main() Net Time Detach -> () {
+fn main() Net Time Detach Io -> () {
     ro app = build_router()
     consume listener = TcpListener.bind("0.0.0.0:18090")!!
     println("listening on http://127.0.0.1:18090 — press Ctrl+C to stop")

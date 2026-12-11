@@ -59,7 +59,7 @@ fn build_router() -> Router =>
 /// driver (`polaris.net.serve_connection`'s `run_request`, right after the
 /// 101 bytes are written) — no hand-rolled accept loop needed for WebSocket
 /// upgrades any more.
-fn main() Net Time Detach -> () {
+fn main() Net Time Detach Io -> () {
     ro app = build_router()
     consume listener = TcpListener.bind("0.0.0.0:18089")!!
     println("listening on http://127.0.0.1:18089 — press Ctrl+C to stop")

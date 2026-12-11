@@ -31,7 +31,7 @@ fn widget_handler(req ServerRequest) -> ServerResponse {
     ServerResponse.text(StatusCode.OK, "widget ${id}")
 }
 
-fn build_router() -> Router {
+fn build_router() Io -> Router {
     ro guarded = get(fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "guarded ok"))
     guarded.fallback(fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.METHOD_NOT_ALLOWED, "custom 405: guarded"))
 
@@ -62,7 +62,7 @@ fn build_router() -> Router {
 /// Canonical production shape (serving.md/overview.md): `main` IS the accept
 /// loop, no `supervised { spawn { ... } }` wrapper needed — main-body runs as
 /// its own fiber, so a blocking `serve_router` call works directly.
-fn main() Net Time Detach -> () {
+fn main() Net Time Detach Io -> () {
     ro app = build_router()
     consume listener = TcpListener.bind("0.0.0.0:18083")!!
     println("listening on http://127.0.0.1:18083 — press Ctrl+C to stop")
