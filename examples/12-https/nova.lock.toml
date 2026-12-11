@@ -8,15 +8,15 @@ version = 1
 name = "compress"
 source = "git"
 git = "https://github.com/nv-lang/nova-compress"
-pin = "version:>=0.1.0, <0.2.0"
-commit = "c4c387fdf145280b7253ede7bf992fe6fbb35359"
+pin = "version:>=0.2.0, <0.3.0"
+commit = "42b06fcecae12b16c1ff9150623aac69470d6bd0"
 
 [[package]]
 name = "http"
 source = "git"
 git = "https://github.com/nv-lang/nova-http"
 pin = "version:>=0.3.0, <0.4.0"
-commit = "53638fba444a1addfe8ab4af0a515d4cdb3e1acd"
+commit = "56c1fe51b967a2edb51e3716fca6f289c559ed7a"
 
 [[package]]
 name = "polaris"
@@ -27,6 +27,6 @@ path = "../.."
 name = "tls"
 source = "git"
 git = "https://github.com/nv-lang/nova-tls"
-pin = "version:>=0.1.0, <0.2.0"
-version = "0.1.8"
-commit = "7fad86615a8cfa84c3e874fde5cc7e0532252d36"
+pin = "version:>=0.3.0, <0.4.0"
+version = "0.3.2"
+commit = "eb152cb53819d4b486791508927334fbcc5e5d6d"

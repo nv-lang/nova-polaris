@@ -7,4 +7,4 @@ description = "Polaris example 12 — serve_tls + a self-signed localhost cert: 
 
 [dependencies]
 polaris = { path = "../.." }
-tls = { git = "https://github.com/nv-lang/nova-tls", version = "0.1" }
+tls = { git = "https://github.com/nv-lang/nova-tls", version = "0.3" }
