@@ -100,8 +100,8 @@ fn MiniStore @has_user(username str) -> bool {
 fn MiniStore @articles_page(limit int, offset int) -> Vec[Article] {
     consume g = @lock.lock()
     ro n = @articles.len()
-    ro start = if offset < 1 { 0 } else if offset > n { n } else { offset }
-    ro end = if start + limit > n { n } else { start + limit }
+    ro start = offset.max(0).min(n)
+    ro end = (start + limit).min(n)
     @articles[start..end].clone()
 }
 
