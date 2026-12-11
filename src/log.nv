@@ -245,12 +245,16 @@ export type SharedLines value priv {
 #stable(since = "0.1")
 export fn SharedLines.new() -> SharedLines => { lock: Mutex.new(), lines: [] }
 
-/// A copy of the lines so far — outside the lock.
+/// A copy of the lines so far -- made under the lock.
+///
+/// `@lines` is an alias of the list, not a copy (D230): returned as is, it
+/// would be read after the unlock while `@push` appends to the same list
+/// from another fiber. `.clone()` is an owned copy.
 #stable(since = "0.1")
 export fn SharedLines @lines() -> []str {
     consume g = @lock.lock()
-    ro v = @lines
-    v
+    ro snapshot = @lines.clone()
+    snapshot
 }
 
 /// `capture_log` over a `SharedLines` sink: same handler, same order, but
