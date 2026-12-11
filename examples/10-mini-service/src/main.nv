@@ -95,15 +95,16 @@ fn MiniStore @has_user(username str) -> bool {
 /// of the list, not a copy of it (D230), so a `Vec` built from it and read
 /// after the unlock would race a `@add_article` on another fiber. Each
 /// element is `.clone()`d -- an owned value that shares nothing with the
-/// store. Only the page is cloned, not the whole list.
+/// store. The page is read by index from `offset` -- the work is
+/// proportional to the page, not to the list.
 fn MiniStore @articles_page(limit int, offset int) -> Vec[Article] {
     consume g = @lock.lock()
+    ro n = @articles.len()
+    ro start = if offset < 1 { 0 } else if offset > n { n } else { offset }
     mut out Vec[Article] = Vec[Article].new()
-    mut i = 0
-    for a in @articles {
-        if i >= offset && out.len() < limit {
-            out.push(a.clone())
-        }
+    mut i = start
+    while i < n && out.len() < limit {
+        out.push(@articles[i].clone())
         i += 1
     }
     out
