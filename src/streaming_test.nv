@@ -122,8 +122,8 @@ fn chan_events() -> [][]u8 => [sse_event("msg", "first"), sse_event("msg", "seco
 /// `Handler[E forbid Exclusive]` at the registration line.
 #share
 type CannedBody value priv {
-    priv lock Mutex
-    priv body Option[StreamBody]
+    lock Mutex
+    body Option[StreamBody]
 }
 
 fn CannedBody.new(body StreamBody) -> CannedBody => { lock: Mutex.new(), body: Some(body) }

@@ -31,9 +31,9 @@ type ReqWidget value {
 /// marker.
 #share
 type Decoded value priv {
-    priv lock     Mutex
-    priv got_id   int
-    priv got_name str
+    lock     Mutex
+    got_id   int
+    got_name str
 }
 
 fn Decoded.new() -> Decoded => { lock: Mutex.new(), got_id: 0, got_name: "" }
