@@ -21,7 +21,7 @@ import std.testing.handlers as th
 
 // ── helpers ────────────────────────────────────────────────────────────────
 
-fn get_req_h(path str, hname str, hval str) -> []u8 =>
+fn get_req_h(path str, hname str, hval str) -> ro []u8 =>
     "GET ${path} HTTP/1.1\r\nHost: x\r\n${hname}: ${hval}\r\n\r\n".bytes()
 
 // Typed claims record for Ф.2. `#serde(allow_unknown)` is REQUIRED for claims
@@ -33,7 +33,7 @@ fn get_req_h(path str, hname str, hval str) -> []u8 =>
 #impl(Deserialize)
 type UserClaims value { ro sub str }
 
-fn test_secret() -> []u8 => "test-secret-222-13".bytes()
+fn test_secret() -> []u8 => "test-secret-222-13".bytes().clone()
 
 // Token with sub + exp (seconds, RFC 7519) signed by `secret`.
 fn make_token(secret []u8, sub str, exp_s f64) -> str {

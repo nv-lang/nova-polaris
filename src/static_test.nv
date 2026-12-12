@@ -25,7 +25,7 @@ fn routed() -> Router {
     r
 }
 
-fn get_req(path str, headers [](str, str)) -> []u8 {
+fn get_req(path str, headers [](str, str)) -> ro []u8 {
     consume sb = StringBuilder.new()
     sb.cap(128)
     sb.append("GET ${path} HTTP/1.1\r\nHost: x\r\n")

@@ -11,7 +11,7 @@ import polaris.{Router, route_once, ServerResponse}
 
 // Raw HTTP/1.1 request with extra headers (peer of router_test.nv's get_req,
 // which this module cannot see — different module).
-fn req(method str, path str, headers [](str, str)) -> []u8 {
+fn req(method str, path str, headers [](str, str)) -> ro []u8 {
     consume sb = StringBuilder.new()
     sb.cap(128)
     sb.append("${method} ${path} HTTP/1.1\r\nHost: x\r\n")

@@ -10,7 +10,7 @@ import polaris.middleware.ratelimit.{ratelimit}
 import polaris.{Router, route_once, ServerResponse}
 import std.testing.handlers as th
 
-fn req_from(ip str) -> []u8 {
+fn req_from(ip str) -> ro []u8 {
     consume sb = StringBuilder.new()
     sb.cap(96)
     sb.append("GET /x HTTP/1.1\r\nHost: x\r\n")

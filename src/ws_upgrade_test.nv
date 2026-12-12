@@ -8,10 +8,10 @@ module polaris
 
 import polaris.ws.{is_upgrade_request}
 
-fn ws_upgrade_req(key str, extra_headers str) -> []u8 =>
+fn ws_upgrade_req(key str, extra_headers str) -> ro []u8 =>
     "GET /ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\n${extra_headers}\r\n".bytes()
 
-fn plain_get_req(path str) -> []u8 => "GET ${path} HTTP/1.1\r\nHost: x\r\n\r\n".bytes()
+fn plain_get_req(path str) -> ro []u8 => "GET ${path} HTTP/1.1\r\nHost: x\r\n\r\n".bytes()
 
 test "is_upgrade_request: valid upgrade GET -> true" {
     ro req = parse_request(ws_upgrade_req("dGhlIHNhbXBsZSBub25jZQ==", ""))!!

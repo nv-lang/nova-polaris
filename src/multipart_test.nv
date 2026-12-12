@@ -12,7 +12,7 @@ module polaris
 // re-declare. Own helper for a raw multipart POST (binary-safe body, boundary
 // interpolated into Content-Type — extract_test.nv's `post_json_req`/
 // `post_text_req` are text-only and don't fit a byte body).
-fn post_multipart_req(path str, boundary str, body []u8) -> []u8 {
+fn post_multipart_req(path str, boundary str, body []u8) -> ro []u8 {
     mut buf = WriteBuffer.new()
     buf.write_str("POST ${path} HTTP/1.1\r\nHost: x\r\nContent-Type: multipart/form-data; boundary=${boundary}\r\nContent-Length: ${body.len()}\r\n\r\n")
     buf.write_bytes(body)
@@ -21,7 +21,7 @@ fn post_multipart_req(path str, boundary str, body []u8) -> []u8 {
 
 // ── Ф.1: parse_multipart_body — pure byte-fixture tests ────────────────────
 
-fn two_part_body(boundary str) -> []u8 =>
+fn two_part_body(boundary str) -> ro []u8 =>
     ("--${boundary}\r\nContent-Disposition: form-data; name=\"title\"\r\n\r\nHello World\r\n--${boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.txt\"\r\nContent-Type: text/plain\r\n\r\nfile contents\r\n--${boundary}--\r\n").bytes()
 
 test "parse_multipart_body: two parts (field + file) round-trip" {

@@ -38,10 +38,10 @@ fn upload_routes() -> Router {
     r
 }
 
-fn multipart_body(boundary str, part_data str) -> []u8 =>
+fn multipart_body(boundary str, part_data str) -> ro []u8 =>
     ("--${boundary}\r\nContent-Disposition: form-data; name=\"big\"\r\n\r\n${part_data}\r\n--${boundary}--\r\n").bytes()
 
-fn post_multipart_req(path str, boundary str, body []u8) -> []u8 {
+fn post_multipart_req(path str, boundary str, body []u8) -> ro []u8 {
     mut buf = WriteBuffer.new()
     buf.write_str("POST ${path} HTTP/1.1\r\nHost: x\r\nContent-Type: multipart/form-data; boundary=${boundary}\r\nContent-Length: ${body.len()}\r\n\r\n")
     buf.write_bytes(body)

@@ -74,7 +74,7 @@ test "should_keep_alive: max_requests_per_conn forces close regardless of header
 
 // ── header inspection (is_chunked / expects_100_continue / connection_header_value / is_http10) ──
 
-fn raw(head str) -> ([]u8, int) {
+fn raw(head str) -> (ro []u8, int) {
     ro full = "${head}\r\n\r\n".bytes()
     (full, full.len() - 4)
 }

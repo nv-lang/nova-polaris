@@ -24,9 +24,9 @@ import std.encoding.serde.{Serialize, Deserialize}
 import std.reflect.{Reflect, TypeShape}
 
 // `get_req` already defined in router_test.nv (same module, no re-declare).
-fn post_json_req(path str, body str) -> []u8 =>
+fn post_json_req(path str, body str) -> ro []u8 =>
     "POST ${path} HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: ${body.byte_len()}\r\n\r\n${body}".bytes()
-fn post_text_req(path str, body str) -> []u8 =>
+fn post_text_req(path str, body str) -> ro []u8 =>
     "POST ${path} HTTP/1.1\r\nHost: x\r\nContent-Length: ${body.byte_len()}\r\n\r\n${body}".bytes()
 
 // ── Ф.1: ParamsDeserializer / QueryDeserializer — pure parser tests ───────

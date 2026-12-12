@@ -43,11 +43,11 @@ import std.testing.handlers as th
 // ── shared test helpers (mirrors router_test.nv/mux_test.nv's own shape —
 // this module can't see those module-private peers, so its own copies) ────
 
-fn get_req(path str) -> []u8 => "GET ${path} HTTP/1.1\r\nHost: x\r\n\r\n".bytes()
+fn get_req(path str) -> ro []u8 => "GET ${path} HTTP/1.1\r\nHost: x\r\n\r\n".bytes()
 
-fn post_req(path str, body str) -> []u8 =>
+fn post_req(path str, body str) -> ro []u8 =>
     "POST ${path} HTTP/1.1\r\nHost: x\r\nContent-Length: ${body.byte_len()}\r\n\r\n${body}".bytes()
-fn get_req_h(path str, hname str, hval str) -> []u8 =>
+fn get_req_h(path str, hname str, hval str) -> ro []u8 =>
     "GET ${path} HTTP/1.1\r\nHost: x\r\n${hname}: ${hval}\r\n\r\n".bytes()
 
 fn wire_str(wire []u8) -> str => unsafe { wire.to_str_unchecked() }
