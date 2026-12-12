@@ -219,7 +219,7 @@ export fn encode_chunk(data []u8) -> []u8 {
 /// Terminating zero-length chunk + empty trailer section (RFC 9112 §7.1.2):
 /// `0\r\n\r\n`.
 #stable(since = "0.1")
-export fn encode_chunk_end() -> []u8 => "0\r\n\r\n".bytes()
+export fn encode_chunk_end() -> []u8 => "0\r\n\r\n".bytes().clone()
 
 // Fully drain a streaming response's producer into ONE byte buffer (head +
 // every chunk + terminator) — the pure/mock-test path (`serve_once`). The live

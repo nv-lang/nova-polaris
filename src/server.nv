@@ -484,7 +484,7 @@ export fn sse_event(event str, data str) -> []u8 {
         sb.append("\n")
     }
     sb.append("\n")
-    sb.into_str().bytes()
+    sb.into_str().bytes().clone()
 }
 
 /// Add/replace a response header. Mutating fleeting property (D117 AMEND-2):
