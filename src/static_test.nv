@@ -8,8 +8,7 @@
 module polaris.static_test
 
 import polaris.static.{Static, serve_path, static_handler}
-import polaris.{Router, route_once, ServerRequest, ServerResponse}
-import std.runtime.sync.{Mutex}
+import polaris.{Handler, Router, route_once, ServerRequest, ServerResponse}
 
 // Sorted by path — `EmbeddedDir.new` contract (entries sorted, unique).
 fn fixture() -> EmbeddedDir =>
@@ -63,7 +62,8 @@ test "static: nested path + markdown mime" {
 
 test "static: empty path serves the index file as text/html" {
     // `serve_path` directly: the routed form can't produce an empty {*path}.
-    ro resp = serve_path(fixture(), Static.new(), "", ServerRequest_stub())
+    ro resp = with_stub_request(fn(req ServerRequest) -> ServerResponse =>
+        serve_path(fixture(), Static.new(), "", req))
     assert(resp.status_code() == 200)
     assert(body_str(resp) == "<h1>hi</h1>")
     assert(hdr(resp, "content-type") == "text/html; charset=utf-8")
@@ -72,7 +72,8 @@ test "static: empty path serves the index file as text/html" {
 test "static: missing file -> 404; ..-escape key -> 404" {
     ro r404 = route_once(routed(), get_req("/files/missing.txt", []))
     assert(r404.status_code() == 404)
-    ro resc = serve_path(fixture(), Static.new(), "../secret", ServerRequest_stub())
+    ro resc = with_stub_request(fn(req ServerRequest) -> ServerResponse =>
+        serve_path(fixture(), Static.new(), "../secret", req))
     assert(resc.status_code() == 404)
 }
 
@@ -144,9 +145,11 @@ test "static: If-Range with a stale ETag -> full 200; with the current one -> 20
 }
 
 test "static: cache_control config lands on 200" {
-    mut cfg = Static.new()
-    cfg.cache_control("public, max-age=60")
-    ro resp = serve_path(fixture(), cfg, "a.txt", ServerRequest_stub())
+    ro resp = with_stub_request(fn(req ServerRequest) -> ServerResponse {
+        mut cfg = Static.new()
+        cfg.cache_control("public, max-age=60")
+        serve_path(fixture(), cfg, "a.txt", req)
+    })
     assert(hdr(resp, "cache-control") == "public, max-age=60")
 }
 
@@ -180,39 +183,9 @@ test "static: TWO chained static_handler() registrations both serve correctly (�
     assert(body_str(ry) == "# guide")
 }
 
-// Minimal ServerRequest for direct serve_path calls (no conditional headers).
-// Built by parsing a real GET through the shared wire parser — keeps this
-// module free of ServerRequest construction details.
-//
-// The request the handler saw lives in a `#share` cell under a `Mutex` (plan
-// 279, D493): a handler closing over a bare `mut` local is inferred
-// `Exclusive` and is refused by the `Handler[E forbid Exclusive]` slot.
-#share
-type CapturedRequest value priv {
-    ro lock Mutex
-    req  Option[ServerRequest]
-}
-
-fn CapturedRequest.new() -> CapturedRequest => { lock: Mutex.new(), req: None }
-
-fn CapturedRequest mut @keep(req ServerRequest) {
-    consume g = @lock.lock()
-    @req = Some(req)
-}
-
-fn CapturedRequest @seen() -> Option[ServerRequest] {
-    consume g = @lock.lock()
-    @req
-}
-
-fn ServerRequest_stub() -> ServerRequest {
+// Use the original parsed GET in the handler that serves the fixture.
+fn with_stub_request(handler Handler) -> ServerResponse {
     mut r = Router.new()
-    // route_once path would need a Router; parse via a capturing handler instead.
-    mut captured = CapturedRequest.new()
-    r.get("/probe", fn(req ServerRequest) -> ServerResponse { captured.keep(req); ServerResponse.empty(200) })!!
-    ro _ = route_once(r, "GET /probe HTTP/1.1\r\nHost: x\r\n\r\n".bytes())
-    match captured.seen() {
-        Some(req) => req
-        None      => panic("stub request not captured")
-    }
+    r.get("/probe", handler)!!
+    route_once(r, "GET /probe HTTP/1.1\r\nHost: x\r\n\r\n".bytes())
 }

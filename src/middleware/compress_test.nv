@@ -6,8 +6,7 @@
 module middleware.compress_test
 
 import polaris.middleware.compress.{compression}
-import polaris.{Router, route_once, ServerResponse, StreamBody}
-import std.runtime.sync.{Mutex}
+import polaris.{Handler, Router, route_once, ServerRequest, ServerResponse, StreamBody}
 import compress.{gzip_decode, CompressLevel}
 
 // ~2600 bytes of highly-compressible text (above the 1024 default threshold).
@@ -38,37 +37,15 @@ fn hdr(resp ServerResponse, name str) -> str {
     }
 }
 
-// The canned RESPONSE is captured by value (struct copied before capture —
-// [M-16]-family discipline; a captured raw fn-param would hit the
-// bogus-direct-call bug, see middleware/log.nv). It travels in a `#share`
-// cell under a `Mutex` (plan 279, D493): with the copy AND the parameter
-// both alive the closure had two holders behind it, was inferred
-// `Exclusive`, and `Handler[E forbid Exclusive]` refused the registration.
-#share
-type Canned value priv {
-    ro lock Mutex
-    resp Option[ServerResponse]
-}
-
-fn Canned.new(resp ServerResponse) -> Canned => { lock: Mutex.new(), resp: Some(resp) }
-
-fn Canned @response() -> ServerResponse {
-    consume g = @lock.lock()
-    match @resp {
-        Some(r) => r
-        None    => ServerResponse.empty(500)
-    }
-}
-
-fn routed_resp(resp ServerResponse, min_size int = 1024, level CompressLevel = CompressLevel.default()) -> Router {
+fn routed_resp(handler Handler, min_size int = 1024, level CompressLevel = CompressLevel.default()) -> Router {
     mut r = Router.new()
     r.use(compression(min_size: min_size, level: level))
-    ro rr = Canned.new(resp)
-    r.get("/x", fn(_req ServerRequest) -> ServerResponse => rr.response())!!
+    r.get("/x", handler)!!
     r
 }
 
-fn text_ok() -> ServerResponse => ServerResponse.text(200, big_text())
+fn text_ok() -> Handler =>
+    fn(_req ServerRequest) -> ServerResponse => ServerResponse.text(200, big_text())
 
 test "compress: gzip applied, decodes back to the original (round-trip)" {
     ro resp = route_once(routed_resp(text_ok()), req_ae("gzip"))
@@ -115,22 +92,24 @@ fn small_text() -> str {
 }
 
 test "compress: small bodies below min_size stay identity; min_size(16) compresses them" {
-    ro small = route_once(routed_resp(ServerResponse.text(200, small_text())), req_ae("gzip"))
+    ro small = route_once(routed_resp(fn(_req ServerRequest) -> ServerResponse => ServerResponse.text(200, small_text())), req_ae("gzip"))
     assert(hdr(small, "content-encoding") == "")
-    ro forced = route_once(routed_resp(ServerResponse.text(200, small_text()), min_size: 16, level: CompressLevel.best()), req_ae("gzip"))
+    ro forced = route_once(routed_resp(fn(_req ServerRequest) -> ServerResponse => ServerResponse.text(200, small_text()), min_size: 16, level: CompressLevel.best()), req_ae("gzip"))
     assert(hdr(forced, "content-encoding") == "gzip")
 }
 
 test "compress: non-compressible content-type untouched (no Vary either)" {
-    ro resp = route_once(routed_resp(ServerResponse.bytes(200, "application/octet-stream", big_text().bytes())), req_ae("gzip"))
+    ro resp = route_once(routed_resp(fn(_req ServerRequest) -> ServerResponse => ServerResponse.bytes(200, "application/octet-stream", big_text().bytes())), req_ae("gzip"))
     assert(hdr(resp, "content-encoding") == "")
     assert(hdr(resp, "vary") == "")
 }
 
-fn pre_encoded() -> ServerResponse {
-    mut r = ServerResponse.text(200, big_text())
-    r.header("Content-Encoding", "br")
-    r
+fn pre_encoded() -> Handler {
+    fn(_req ServerRequest) -> ServerResponse {
+        mut r = ServerResponse.text(200, big_text())
+        r.header("Content-Encoding", "br")
+        r
+    }
 }
 
 test "compress: pre-encoded response is never re-compressed" {
@@ -140,12 +119,12 @@ test "compress: pre-encoded response is never re-compressed" {
 }
 
 test "compress: streaming (SSE) responses pass through untouched" {
-    ro resp = route_once(routed_resp(ServerResponse.sse(StreamBody.from_chunks([big_text().bytes()]))), req_ae("gzip"))
+    ro resp = route_once(routed_resp(fn(_req ServerRequest) -> ServerResponse => ServerResponse.sse(StreamBody.from_chunks([big_text().bytes()]))), req_ae("gzip"))
     assert(resp.is_streaming())
     assert(hdr(resp, "content-encoding") == "")
 }
 
 test "compress: json content-type is compressible" {
-    ro resp = route_once(routed_resp(ServerResponse.bytes(200, "application/json", big_text().bytes())), req_ae("gzip"))
+    ro resp = route_once(routed_resp(fn(_req ServerRequest) -> ServerResponse => ServerResponse.bytes(200, "application/json", big_text().bytes())), req_ae("gzip"))
     assert(hdr(resp, "content-encoding") == "gzip")
 }
