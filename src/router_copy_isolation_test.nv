@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+module polaris
+
+test "Router dispatch replaces params without changing the source request" {
+    mut router = Router.new()
+    router.post("/users/{id}", fn(req ServerRequest) -> ServerResponse {
+        assert(req.param("id") == Some("77"))
+        assert(req.param("keep") == None)
+        assert(req.header("x-stable") == Some("unchanged"))
+        ro body []u8 = req.body_bytes()
+        assert(unsafe { body.to_str_unchecked() } == "hello")
+        ServerResponse.text(200, "copy isolated")
+    })!!
+    ro raw = "POST /users/77 HTTP/1.1\r\nHost: x\r\nX-Stable: unchanged\r\nContent-Length: 5\r\n\r\nhello".bytes()
+    match parse_request(raw) {
+        Ok(mut original) => {
+            original.params([("id", "before"), ("keep", "yes")])
+            assert(original.param("id") == Some("before"))
+            assert(original.param("keep") == Some("yes"))
+            ro response = router.dispatch(original)
+            assert(response.status_code() == 200)
+            assert(original.param("id") == Some("before"))
+            assert(original.param("keep") == Some("yes"))
+            assert(original.header("x-stable") == Some("unchanged"))
+            ro body []u8 = original.body_bytes()
+            assert(unsafe { body.to_str_unchecked() } == "hello")
+        }
+        Err(_) => panic("valid source request did not parse")
+    }
+}
