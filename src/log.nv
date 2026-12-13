@@ -238,7 +238,7 @@ fn capture_push(mutex Mutex, mut lines []str, msg str) {
 #stable(since = "0.1")
 #share
 export type SharedLines value priv {
-    lock  Mutex
+    ro lock  Mutex
     lines []str
 }
 

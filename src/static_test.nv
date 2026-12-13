@@ -189,7 +189,7 @@ test "static: TWO chained static_handler() registrations both serve correctly (â
 // `Exclusive` and is refused by the `Handler[E forbid Exclusive]` slot.
 #share
 type CapturedRequest value priv {
-    lock Mutex
+    ro lock Mutex
     req  Option[ServerRequest]
 }
 

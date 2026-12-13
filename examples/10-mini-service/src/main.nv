@@ -69,7 +69,7 @@ fn about_page() -> EmbeddedDir =>
 /// `store` get no `Exclusive` marker (plan 279, D493).
 #share
 type MiniStore value priv {
-    mut lock     Mutex
+    ro lock     Mutex
     mut users    Vec[str] // usernames only -- demo auth, not a real password store
     mut articles Vec[Article]
 }

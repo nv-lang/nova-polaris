@@ -46,7 +46,7 @@ module polaris
 /// internal `Mutex`, not from the caller remembering to lock anything.
 #share
 export type OrderLog value priv {
-    mut lock Mutex,
+    ro lock Mutex,
     mut items Vec[int],
 }
 
@@ -58,8 +58,15 @@ export fn OrderLog mut @push(v int) -> () {
     g.unlock()
 }
 
-export fn OrderLog @len() -> int => @items.len()
-export fn OrderLog @at(i int) -> int => @items[i]
+export fn OrderLog @len() -> int {
+    consume guard = @lock.lock()
+    @items.len()
+}
+
+export fn OrderLog @at(i int) -> int {
+    consume guard = @lock.lock()
+    @items[i]
+}
 
 test "drain(): tasks run in FIFO order (execution order, not queue order)" {
     mut order = OrderLog.new()

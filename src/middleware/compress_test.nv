@@ -46,7 +46,7 @@ fn hdr(resp ServerResponse, name str) -> str {
 // `Exclusive`, and `Handler[E forbid Exclusive]` refused the registration.
 #share
 type Canned value priv {
-    lock Mutex
+    ro lock Mutex
     resp Option[ServerResponse]
 }
 

@@ -19,23 +19,9 @@
 // only meaningful behind a proxy that overwrites the header; absent header
 // → the "" bucket).
 //
-// `[M-ratelimit-buckets-unsynchronized-race]` (P1, owner decision
-// 2026-08-01): the bucket TABLE (`HashMap[str, TokenBucket]`) is now
-// `Mutex`-protected (`BucketTable`, canon shape `metrics.nv`'s own
-// `MetricsRegistry` — one `Mutex` guarding every `get`/`insert`) — the
-// actual crash-under-load bug this P1 flagged (concurrent `insert` from
-// different connections' fibers racing the SAME map's resize is real
-// memory-unsafety, not a tolerance question). The retrieved `TokenBucket`
-// handle is returned back to the caller UNLOCKED, and the KNOWN, STILL-
-// ACCEPTED simplification below is unchanged: `TokenBucket` is a heap
-// record (no `value` — IoCapture-precedent "the same instance is
-// mutated"), and `@acquire` itself is a read-modify-write over fiber
-// preempt points with no lock of its own — under true M:N parallelism two
-// fibers can in principle both witness the last token of the SAME bucket.
-// chi guards this with a mutex; our std rate_limiter ships without one, and
-// the wrapper stays honest to it (an over-admission of ±1 token under
-// contention throttles, not corrupts — a tolerance, not the crash the P1
-// was about).
+// The same Mutex covers bucket lookup, insertion, and token acquisition
+// (D446, [M-ratelimit-buckets-unsynchronized-race]). The request handler
+// receives only the admission decision. No mutable bucket leaves the lock.
 //
 // 429 answers carry `Retry-After: ceil(1/refill_per_sec)` seconds — the
 // earliest moment a single token can exist again.
@@ -72,28 +58,26 @@ export fn ratelimit(capacity int, per_sec f64, per_client bool = false) Time -> 
 // through ONE lock. Value type over reference-semantics fields (`Mutex`/
 // `HashMap`) — every copy aliases the SAME table.
 type BucketTable value priv {
-    mutex    Mutex
+    ro mutex    Mutex
     buckets HashMap[str, TokenBucket]
 }
 
 fn BucketTable.new() -> BucketTable =>
     { mutex: Mutex.new(), buckets: HashMap[str, TokenBucket].new() }
 
-// Get-or-create the bucket for `key` under the table's lock; the returned
-// `TokenBucket` handle is UNLOCKED (see file banner — `@acquire`'s own
-// per-bucket ±1-token race is the pre-existing, accepted simplification,
-// unrelated to the table-corruption bug this Mutex closes).
-fn BucketTable mut @bucket_for(key str, capacity int, per_sec f64) Time -> TokenBucket {
+// Keep lookup and token acquisition under the same lock. Only the decision
+// leaves the critical section.
+fn BucketTable mut @acquire_for(key str, capacity int, per_sec f64) Time -> bool {
     consume g = @mutex.lock()
-    ro b = match @buckets.get(key) {
+    mut bucket = match @buckets.get(key) {
         Some(existing) => existing
         None => {
-            ro nb = TokenBucket.new(capacity as i64, per_sec)
-            ro _ = @buckets.insert(key, nb)
-            nb
+            ro created = TokenBucket.new(capacity as i64, per_sec)
+            ro _ = @buckets.insert(key, created)
+            created
         }
     }
-    b
+    bucket.acquire()
 }
 
 // `next` arrives as a PARAM — `next(req)` is the safe D52 param call-through
@@ -102,8 +86,7 @@ fn BucketTable mut @bucket_for(key str, capacity int, per_sec f64) Time -> Token
 // SHARED bucket table, one per built middleware value.
 fn rl_apply(capacity int, per_sec f64, per_client bool, mut table BucketTable, next Handler, req ServerRequest) Time -> ServerResponse {
     ro key = if per_client { client_key(req) } else { "" }
-    mut bucket = table.bucket_for(key, capacity, per_sec)
-    if bucket.acquire() {
+    if table.acquire_for(key, capacity, per_sec) {
         next(req)
     } else {
         mut resp = ServerResponse.text(429, "429 too many requests")

@@ -44,7 +44,7 @@ import std.io.{println}
 // says so.
 #share
 type SharedLog value {
-    priv lock  Mutex
+    priv ro lock  Mutex
     priv lines []str
 }
 

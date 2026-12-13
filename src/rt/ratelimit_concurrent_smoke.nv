@@ -10,16 +10,8 @@
 // at roughly the same instant, all against ONE `ratelimit()` middleware
 // instance (one shared, `Mutex`-guarded `BucketTable`, `ratelimit.nv`).
 //
-// What this proves: (a) the server does not crash/hang under concurrent
-// admission checks (the actual P1 — a HashMap resize race is memory-unsafe,
-// not just "wrong count"); (b) the table still limits — MOST connections
-// beyond `capacity` see 429, none see something other than 200/429 (a
-// malformed/absent response would mean the shared state got corrupted).
-// The exact admitted count is NOT asserted at strict equality: the
-// documented, still-ACCEPTED per-bucket ±1-token race (`ratelimit.nv`'s own
-// banner — `@acquire`'s read-modify-write has no lock of its own) can let
-// slightly more or fewer than `capacity` through under true concurrency —
-// this smoke only asserts that count stays CLOSE to `capacity`, not exact.
+// All clients must receive a valid response. Exactly CAPACITY requests
+// are admitted before the first refill, which is outside the test deadline.
 //
 // EXPECT_TIMEOUT_MS 30000
 
@@ -36,12 +28,12 @@ const CAPACITY = 5
 
 fn limited_routes() Time -> Router {
     mut r = Router.new()
-    r.use(ratelimit(CAPACITY, 0.01))   // near-zero refill: no meaningful mid-test admission
+    r.use(ratelimit(CAPACITY, 0.01))   // One token takes 100 seconds to refill.
     r.get("/x", fn(_req ServerRequest) -> ServerResponse => ServerResponse.text(200, "ok"))!!
     r
 }
 
-test "ratelimit(): CONCURRENCY connections at once against ONE shared bucket table — no crash, still throttles" {
+test "ratelimit(): CONCURRENCY connections at once against ONE shared bucket table — exact admission before refill" {
     with Net = real_net() {
         // `port_tx` gets ONE send per client (not one shared value) — each
         // client spawn does its OWN `port_rx.recv()`, and a `Channel` value
@@ -131,12 +123,8 @@ test "ratelimit(): CONCURRENCY connections at once against ONE shared bucket tab
         // corrupted/garbled response would land here).
         assert(n == CONCURRENCY)
         assert(got_other == 0)
-        // (b) still throttles: admitted count stays CLOSE to CAPACITY (±2
-        // tolerance for the documented, accepted per-bucket race — see file
-        // banner) — not "wide open" (would mean the limiter stopped
-        // limiting) and not "zero admitted" (would mean it wedged shut).
-        assert(got_200 >= CAPACITY - 2)
-        assert(got_200 <= CAPACITY + 2)
-        assert(got_429 == CONCURRENCY - got_200)
+        // A 10-second test window cannot refill a token at 0.01 tokens/second.
+        assert(got_200 == CAPACITY)
+        assert(got_429 == CONCURRENCY - CAPACITY)
     }
 }

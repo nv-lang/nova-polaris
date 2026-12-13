@@ -68,7 +68,7 @@ import std.collections.hash_map.{HashMap}
 /// fields — every copy of a `MetricsRegistry` aliases the SAME table.
 #stable(since = "0.1")
 export type MetricsRegistry value priv {
-    mutex     Mutex
+    ro mutex     Mutex
     counters HashMap[str, int]
     gauges   HashMap[str, f64]
 }

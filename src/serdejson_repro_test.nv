@@ -31,7 +31,7 @@ type ReqWidget value {
 /// marker.
 #share
 type Decoded value priv {
-    lock     Mutex
+    ro lock     Mutex
     got_id   int
     got_name str
 }

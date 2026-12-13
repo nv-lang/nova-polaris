@@ -139,7 +139,7 @@ fn add_note(req AddNoteReq, items Vec[Todo]) -> ServerResponse {
 /// `store` get no `Exclusive` marker (plan 279, D493).
 #share
 type TodoStore value priv {
-    mut lock    Mutex
+    ro lock    Mutex
     mut items   Vec[Todo]
     mut next_id int
 }
