@@ -96,7 +96,7 @@ fn AccessLog @middleware() Time -> Middleware {
     // request counter is runtime state, not something you can write to a
     // config file).
     mut counter = AtomicInt.new(0)
-    middleware(fn(req ServerRequest, next Handler) -> ServerResponse => log_apply(cfg, counter, next, req))
+    middleware(fn(req ServerRequest, next Handler) Time -> ServerResponse => log_apply(cfg, counter, next, req))
 }
 
 /// Convenience: `logger(AccessLog.new())` → ready `Middleware` (chi's name).

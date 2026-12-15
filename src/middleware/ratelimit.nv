@@ -47,7 +47,7 @@ export fn ratelimit(capacity int, per_sec f64, per_client bool = false) Time -> 
     // limiting, not an independent-copy case). `BucketTable` (below) is the
     // `Mutex`-guarded wrapper — [M-ratelimit-buckets-unsynchronized-race].
     mut table = BucketTable.new()
-    middleware(fn(req ServerRequest, next Handler) -> ServerResponse =>
+    middleware(fn(req ServerRequest, next Handler) Time -> ServerResponse =>
         rl_apply(capacity, per_sec, per_client, table, next, req))
 }
 
