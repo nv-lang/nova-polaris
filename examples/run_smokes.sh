@@ -66,7 +66,9 @@ check_one() {
   local rest="${plan#*|}"
   IFS='|' read -r -a checks <<< "$rest"
 
-  ( cd "$dir" && ./main.exe ) &
+  local binary=./main
+  case "$OSTYPE" in msys*|cygwin*) binary=./main.exe ;; esac
+  ( cd "$dir" && exec "$binary" ) &
   local pid=$!
   sleep 1
 
