@@ -1,50 +1,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-// nova-polaris: serve_tls.nv — TLS entry points, `Router`-taking sugar
-// (A-V13, owner decision 2026-08-02: "tls для поляриса до релиза" — HTTPS
-// support before release). Peer of `serve.nv` (same `polaris.serve`
-// module) — same "third module, allowed to import BOTH layers" rationale
-// as that file's own banner: this file additionally imports `tls`
-// (nova-tls, external package, `../../nova.toml` `[dependencies]`).
-//
-// API SHAPE (brief-mandated choice, reported to the integrator): a
-// SEPARATE `serve_tls(addr, tls_cfg, router)` entry point, not a TLS
-// option/flag bolted onto the existing `serve_addr`/`serve_router` —
-// mirrors `serve_addr`'s OWN signature shape (`addr str`, `Router`, one
-// more config value) with the config value swapped for `tls.ServerConfig`
-// in place of `ServerPolicy`. WHY NOT one flag on the existing entry
-// points: `serve_addr` takes a `ServerPolicy` (keep-alive/deadlines/
-// body-cap/chunked-decode, `net/policy.nv`) and drives the FULL governed
-// loop (`serve_router` -> `serve` -> `serve_connection` -> `read_one_request`)
-// — every one of those is `TcpStream`-typed internally (`s.share()`
-// deadline-racing, chunked-body decode, ...). Making that whole stack
-// generic over the transport (TLS vs plain) is a real, invasive refactor —
-// out of scope for this window (`serve.nv`'s own banner already catalogs
-// FOUR distinct C-codegen defects hit wiring a comparatively SIMPLER
-// graceful-shutdown shape onto this exact loop). A separate, deliberately
-// SMALLER entry point — one request per TLS connection (`Connection:
-// close`, `handle_connection_router`'s own shape, not `serve_router`'s
-// keep-alive one), no `ServerPolicy`/admission-gate — ships something real
-// (TLS handshake + routed HTTP/1.1 request/response) without that
-// refactor. Widening this to keep-alive+`ServerPolicy` parity is a
-// follow-up, not attempted here.
-//
-// Handshake failures: `TlsStream.accept` already closes the underlying
-// `TcpStream` internally on ANY error (`nova-tls/src/server.nv`'s own
-// doc-comment) — this file additionally logs a `warn` line (`Log.warn`,
-// ambient raw op, same effect `net/serve.nv`'s own `RejectLog` uses for
-// connection-level logging) so a handshake failure is observable, then
-// keeps looping — never crashes the server, never reaches the router.
-//
-// Graceful shutdown: same gap as `serve()` itself (see that file's own
-// banner, "`serve()` has no shutdown knob") — this does not regress
-// anything that existed before this window.
+// The address-based legacy server stays single-shot. The listener-based
+// server reuses the HTTP policy loop and gives the caller a stop token.
 
 module polaris.serve
 
 import std.net.{TcpListener, NetError}
 import tls.{TlsStream, ServerConfig, TlsError}
-import polaris.{Router, router_callback, Log}
-import polaris.net.{handle_connection_tls}
+import polaris.{Router, router_callback, router_callback_with_limits, Log}
+import polaris.net.{handle_connection_tls, ServerPolicy, serve_secure}
 
 /// `handle_connection_router`, but over an already TLS-handshaked
 /// `TlsStream` (thin sugar over `handle_connection_tls`, mirrors that
@@ -102,4 +65,12 @@ export fn serve_tls(addr str, tls_cfg ServerConfig, router Router) Net Time Deta
     }
     listener.close()
     Ok(())
+}
+
+/// Serve HTTP/1.1 over TLS on a bound listener with the same request policy
+/// and stop/drain semantics as serve_router. Admission precedes the handshake.
+/// Overload closes TCP without a plaintext 503. Configure HTTP/1.1 only.
+/// Raw TCP upgrade hooks cannot take ownership of an encrypted stream.
+export fn serve_router_tls(consume listener TcpListener, tls_cfg ServerConfig, router Router, policy ServerPolicy, stop Option[CancelToken] = None) Net Time Detach {
+    serve_secure(listener, tls_cfg, router_callback_with_limits(router, policy.multipart_limits()), policy, stop)
 }

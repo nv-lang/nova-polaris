@@ -23,6 +23,9 @@
 
 module polaris.net
 
+import std.runtime.sync.{Semaphore}
+import std.time.duration
+
 import std.net.{TcpListener, TcpStream, SocketAddr, real_net}
 import tls.{TlsStream, TlsError, ServerConfig, ClientConfig, VerificationMode}
 import polaris.{ServerResponse, StatusCode}
@@ -87,6 +90,43 @@ test "smoke: TLS loopback client -> handle_connection_tls -> decrypted HTTP resp
                 ro resp_text = resp_bytes.to_str() ?? ""
                 assert(resp_text.contains("200"))
                 assert(resp_text.contains("hello_tls_test"))
+            }
+        }
+    }
+}
+
+test "cancel a stalled HTTPS handshake: release the permit and close TCP" {
+    with Net = real_net() {
+        ro (tx, rx) = Channel[u16].new(1)
+        ro tok = CancelToken.new()
+        supervised {
+            spawn {
+                consume listener = TcpListener.bind(SocketAddr.loopback(0))!!
+                tx.send(listener.local_port())
+                consume tcp = listener.accept()!!
+                listener.close()
+                mut gate = Semaphore.new(1)
+                ro cfg = ServerConfig.new(fixture_cert(), fixture_key())
+                ro started = Monotonic.now()
+                supervised(cancel: tok) {
+                    spawn {
+                        150.to_millis().sleep()
+                        tok.cancel("cancel handshake")
+                    }
+                    match gate.try_acquire() {
+                        Some(consume slot) => serve_admitted(slot, tcp, Some(cfg), fixed_handler, ServerPolicy.new())
+                        None => panic("missing initial slot")
+                    }
+                }
+                assert(gate.available_permits() == 1)
+                assert((Monotonic.now() - started).nanos() < 3000000000)
+            }
+            spawn {
+                ro port = (rx.recv() ?? 0 as u16) as int
+                consume peer = TcpStream.connect(SocketAddr.loopback(port))!!
+                ro closed = match peer.read_bytes(64) { Ok(b) => b.len(), Err(_) => 0 }
+                peer.close()
+                assert(closed == 0)
             }
         }
     }

@@ -1,0 +1,180 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+module rt.serve_router_tls_smoke
+
+import std.runtime.sync.{AtomicIntCell}
+import std.net.{TcpListener, TcpStream, SocketAddr, real_net}
+import tls.{TlsStream, ServerConfig, ClientConfig, VerificationMode}
+import polaris.{Router, ServerRequest, ServerResponse, StreamBody, HeaderMap}
+import polaris.net.{ServerPolicy}
+import polaris.serve.{serve_router_tls}
+
+fn cert() -> []u8 => embed("../net/testdata/localhost_cert.pem")
+fn config() -> ServerConfig => ServerConfig.new(cert(), embed("../net/testdata/localhost_key.pem"))
+
+fn routes(hits AtomicIntCell) -> Router {
+    mut r = Router.new()
+    r.post("/echo", fn(req ServerRequest) -> ServerResponse {
+        hits.fetch_add(1)
+        ServerResponse.text(200, req.body_bytes().to_str() ?? "")
+    })!!
+    r.get("/stream", fn(_req ServerRequest) -> ServerResponse {
+        hits.fetch_add(1)
+        ro chunks [][]u8 = ["a".bytes(), "bcd".bytes()]
+        ServerResponse.stream(200, HeaderMap.new(), StreamBody.from_chunks(chunks))
+    })!!
+    r
+}
+
+fn connect_tls(port int) Net -> TlsStream {
+    consume tcp = TcpStream.connect(SocketAddr.loopback(port))!!
+    ro cfg = ClientConfig.new("localhost").verification(VerificationMode.CustomRoots(cert()))
+    match TlsStream.connect(tcp, cfg) {
+        Ok(consume secured) => secured
+        Err(e) => panic("TLS client: ${e}")
+    }
+}
+
+fn exchange(mut client TlsStream, request str, marker str) Net -> str {
+    client.write_all(request.bytes())!!
+    mut buf = []u8.new()
+    mut reading = true
+    while reading {
+        match client.read_bytes(4096) {
+            Ok(b) => {
+                if b.len() == 0 { reading = false }
+                else {
+                    buf.append(b)
+                    if (buf.to_str() ?? "").contains(marker) { reading = false }
+                }
+            }
+            Err(_) => { reading = false }
+        }
+    }
+    buf.to_str() ?? ""
+}
+
+fn request_once(port int, request str) Net -> str {
+    consume client = connect_tls(port)
+    ro response = exchange(client, request, "never-match-before-close")
+    client.close()
+    response
+}
+
+test "HTTPS: identity then chunked, streamed response, caps and token stop" {
+    with Net = real_net() {
+        ro (tx, rx) = Channel[u16].new(1)
+        ro stop = CancelToken.new()
+        ro hits = AtomicIntCell.new(0)
+        supervised {
+            spawn {
+                consume listener = TcpListener.bind(SocketAddr.loopback(0))!!
+                tx.send(listener.local_port())
+                mut policy = ServerPolicy.new()
+                policy.max_inflight(32)
+                policy.max_requests_per_conn(100)
+                policy.max_body_bytes(33554432)
+                policy.max_header_bytes(96)
+                policy.read_deadline(10.to_seconds())
+                policy.idle_deadline(2.to_seconds())
+                serve_router_tls(listener, config(), routes(hits), policy, stop: Some(stop))
+            }
+            spawn {
+                defer { stop.cancel("client finished") }
+                ro port = (rx.recv() ?? 0 as u16) as int
+                consume client = connect_tls(port)
+                ro one = exchange(client, "POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: 5\r\n\r\nfirst", "first")
+                assert(one.contains("connection: keep-alive") && one.contains("first"))
+                ro two = exchange(client, "POST /echo HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nsec\r\n3\r\nond\r\n0\r\n\r\n", "second")
+                assert(two.contains("second"))
+                mut count = 2
+                while count < 99 {
+                    ro reply = exchange(client, "POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: 4\r\n\r\nnext", "next")
+                    assert(reply.contains("connection: keep-alive") && reply.contains("next"))
+                    count += 1
+                }
+                ro last = exchange(client, "GET /stream HTTP/1.1\r\nHost: localhost\r\n\r\n", "0\r\n\r\n")
+                assert(last.contains("connection: close"))
+                assert(last.contains("1\r\na\r\n3\r\nbcd\r\n0\r\n\r\n"))
+                client.close()
+                assert(hits.load() == 100)
+                assert(request_once(port, "POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: 33554433\r\n\r\n").contains("413"))
+                assert(request_once(port, "POST /echo HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n2000001\r\n").contains("413"))
+                assert(request_once(port, "GET /stream HTTP/1.1\r\nHost: localhost\r\nX-Pad: abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz\r\n\r\n").contains("431"))
+            }
+        }
+    }
+}
+
+// A read deadline aborts TCP in the Oracle runtime. The peer must observe
+// closure promptly, with no response data and no dispatch for a partial frame.
+fn expect_deadline(port int, partial str, minimum_ms int) Net Time {
+    consume client = connect_tls(port)
+    ro started = Monotonic.now()
+    if partial.byte_len() > 0 { client.write_all(partial.bytes())!! }
+    match client.read_bytes(4096) {
+        Ok(b) => assert(b.len() == 0)
+        Err(e) => match e {
+            PeerMisbehaved(reason) => assert(reason.contains("without close_notify"))
+            Net(ConnectionReset) => ()
+            _ => panic("unexpected timeout result: ${e.to_str()}")
+        }
+    }
+    client.abort()
+    ro elapsed = (Monotonic.now() - started).nanos()
+    assert(elapsed >= (minimum_ms as i64) * 1000000 && elapsed < 3000000000)
+}
+
+test "HTTPS: one slot covers handshake, failure, timeout, idle and one-request close" {
+    with Net = real_net() {
+        ro (tx, rx) = Channel[u16].new(1)
+        ro stop = CancelToken.new()
+        ro hits = AtomicIntCell.new(0)
+        supervised {
+            spawn {
+                consume listener = TcpListener.bind(SocketAddr.loopback(0))!!
+                tx.send(listener.local_port())
+                mut policy = ServerPolicy.new()
+                policy.max_inflight(1)
+                policy.max_requests_per_conn(1)
+                policy.handshake_deadline(700.to_millis())
+                policy.idle_deadline(300.to_millis())
+                policy.header_deadline(200.to_millis())
+                policy.read_deadline(250.to_millis())
+                serve_router_tls(listener, config(), routes(hits), policy, stop: Some(stop))
+            }
+            spawn {
+                defer { stop.cancel("client finished") }
+                ro port = (rx.recv() ?? 0 as u16) as int
+                ro addr = SocketAddr.loopback(port)
+                consume waiting = TcpStream.connect(addr)!!
+                100.to_millis().sleep()
+                consume rejected = TcpStream.connect(addr)!!
+                // No plaintext overload response on an encrypted listener.
+                ro rejected_bytes = match rejected.read_bytes(4096) { Ok(b) => b.len(), Err(_) => 0 }
+                rejected.close()
+                assert(rejected_bytes == 0)
+                ro elapsed = Monotonic.now()
+                ro expired_bytes = match waiting.read_bytes(4096) { Ok(b) => b.len(), Err(_) => 0 }
+                waiting.close()
+                assert(expired_bytes == 0)
+                assert((Monotonic.now() - elapsed).nanos() > 100000000)
+                50.to_millis().sleep()
+                consume bad = TcpStream.connect(addr)!!
+                ro _ = bad.write_all("not a TLS handshake".bytes())
+                ro _ = bad.read_bytes(4096)
+                bad.close()
+                50.to_millis().sleep()
+                expect_deadline(port, "", 200)
+                50.to_millis().sleep()
+                expect_deadline(port, "POST /echo HTTP/1.1\r\nHost: local", 120)
+                50.to_millis().sleep()
+                expect_deadline(port, "POST /echo HTTP/1.1\r\nHost: local\r\nContent-Length: 4\r\n\r\na", 150)
+                assert(hits.load() == 0)
+                50.to_millis().sleep()
+                ro final_reply = request_once(port, "POST /echo HTTP/1.1\r\nHost: local\r\nContent-Length: 4\r\n\r\nlast")
+                assert(hits.load() == 1)
+                assert(final_reply.contains("connection: close") && final_reply.contains("last"))
+            }
+        }
+    }
+}

@@ -53,7 +53,9 @@
 module polaris.net
 
 import std.net.{TcpListener, TcpStream, NetError}
-import std.runtime.sync.{Semaphore, AtomicInt}
+import tls.{TlsStream, ServerConfig, TlsError}
+import std.io.{Write, IoError, write_all}
+import std.runtime.sync.{Semaphore, Permit, AtomicInt}
 import std.time.duration
 import polaris.{ServerResponse, serialize_response, Log}
 import polaris.{serialize_response_head, encode_chunk, encode_chunk_end}
@@ -288,37 +290,37 @@ fn run_request(mut s TcpStream, handler fn([]u8) forbid Exclusive -> ServerRespo
 //    those two take `consume` and unconditionally `@close()` the stream
 //    (correct for the single-shot handler, wrong here). ────────────────────
 
-fn write_response_keepalive(mut s TcpStream, resp ServerResponse) Net -> Result[(), NetError] {
+fn write_response_keepalive[S Write](mut s S, resp ServerResponse) Net -> Result[(), IoError] {
     if resp.is_streaming() {
         write_streaming_keepalive(s, resp)
     } else {
-        s.write_all(serialize_response(resp))
+        write_all(s, serialize_response(resp))
     }
 }
 
-fn write_streaming_keepalive(mut s TcpStream, resp ServerResponse) Net -> Result[(), NetError] {
-    match s.write_all(serialize_response_head(resp)) {
+fn write_streaming_keepalive[S Write](mut s S, resp ServerResponse) Net -> Result[(), IoError] {
+    match write_all(s, serialize_response_head(resp)) {
         Ok(_)  => write_stream_chunks_keepalive(s, resp)
         Err(e) => Err(e)
     }
 }
 
-fn write_stream_chunks_keepalive(mut s TcpStream, resp ServerResponse) Net -> Result[(), NetError] {
+fn write_stream_chunks_keepalive[S Write](mut s S, resp ServerResponse) Net -> Result[(), IoError] {
     match resp.take_stream() {
         None => Ok(())   // unreachable: caller checked @is_streaming()
         Some(mut producer) => {
             mut running = true
-            mut result Result[(), NetError] = Ok(())
+            mut result Result[(), IoError] = Ok(())
             while running {
                 match producer.next_chunk() {
                     Some(chunk) => {
-                        match s.write_all(encode_chunk(chunk)) {
+                        match write_all(s, encode_chunk(chunk)) {
                             Ok(_)  => ()
                             Err(e) => { result = Err(e); running = false }
                         }
                     }
                     None => {
-                        match s.write_all(encode_chunk_end()) {
+                        match write_all(s, encode_chunk_end()) {
                             Ok(_)  => ()
                             Err(e) => { result = Err(e) }
                         }
@@ -565,6 +567,15 @@ export fn serve_connection(consume stream TcpStream, handler fn([]u8) forbid Exc
 
 #stable(since = "0.1")
 export fn serve(consume listener TcpListener, handler fn([]u8) forbid Exclusive -> ServerResponse, policy ServerPolicy, stop Option[CancelToken] = None) Net Time Detach {
+    accept_governed(listener, None, handler, policy, stop)
+}
+
+/// Policy-driven HTTPS accept loop. The router adapter supplies multipart limits.
+export fn serve_secure(consume listener TcpListener, tls_cfg ServerConfig, handler fn([]u8) forbid Exclusive -> ServerResponse, policy ServerPolicy, stop Option[CancelToken]) Net Time Detach {
+    accept_governed(listener, Some(tls_cfg), handler, policy, stop)
+}
+
+fn accept_governed(consume listener TcpListener, tls_cfg Option[ServerConfig], handler fn([]u8) forbid Exclusive -> ServerResponse, policy ServerPolicy, stop Option[CancelToken]) Net Time Detach {
     mut inflight = Semaphore.new(policy.max_inflight())
     mut reject_log = RejectLog.new()
     // A caller that passed no token still gets the same code path: a fresh
@@ -592,16 +603,10 @@ export fn serve(consume listener TcpListener, handler fn([]u8) forbid Exclusive 
             Ok(consume stream) => {
                 detach consume stream {
                     match inflight.try_acquire() {
-                        // Match bindings do not arm cleanup. Transfer the permit
-                        // into a consume binding so panic and cancellation release
-                        // the admission slot through Permit.cleanup exactly once.
-                        Some(consume p) => {
-                            consume permit = p
-                            ro _ = serve_connection(stream, handler, policy)
-                        }
+                        Some(consume slot) => serve_admitted(slot, stream, tls_cfg, handler, policy)
                         None => {
                             reject_log.record()
-                            if policy.reject_with_503() {
+                            if tls_cfg.is_none() && policy.reject_with_503() {
                                 ro _ = stream.write_all("HTTP/1.1 503 Service Unavailable\r\nRetry-After: 1\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
                             }
                         }
@@ -651,4 +656,71 @@ export fn serve(consume listener TcpListener, handler fn([]u8) forbid Exclusive 
             }
         }
     }
+}
+
+// A match binding alone does not arm cleanup. Keep the permit in a
+// consume binding outside every operation that can fail or be cancelled.
+fn serve_admitted(consume slot Permit, consume stream TcpStream, tls_cfg Option[ServerConfig], handler fn([]u8) forbid Exclusive -> ServerResponse, policy ServerPolicy) Net Time {
+    consume slot {
+        match tls_cfg {
+            Some(cfg) => serve_admitted_tls(stream, cfg, handler, policy)
+            None => { ro _ = serve_connection(stream, handler, policy) }
+        }
+    }
+}
+
+// Keep the deadline scope strictly inside the permit lifetime and outside
+// the request loop. The TLS package owns TCP and native session cleanup.
+fn accept_tls_until(consume stream TcpStream, cfg ServerConfig, deadline Monotonic) Net Time Fail[TimeoutError] -> Result[TlsStream, TlsError] {
+    supervised(deadline: deadline) {
+        TlsStream.accept(stream, cfg)
+    }
+}
+
+fn serve_admitted_tls(consume stream TcpStream, cfg ServerConfig, handler fn([]u8) forbid Exclusive -> ServerResponse, policy ServerPolicy) Net Time {
+    with Fail[TimeoutError] = |_e| { interrupt () } {
+        match accept_tls_until(stream, cfg, Monotonic.now() + policy.handshake_deadline()) {
+            Ok(consume secured) => drive_tls(secured, handler, policy)
+            Err(_) => ()
+        }
+    }
+}
+
+fn drive_tls(consume secured TlsStream, handler fn([]u8) forbid Exclusive -> ServerResponse, policy ServerPolicy) Net Time {
+    consume stream = secured
+    mut served = 0
+    mut running = true
+    mut aborted = false
+    while running {
+        // A cancelled Net.read closes the TCP handle. Never send a response
+        // or a TLS alert through that handle, even for an HTTP 408 outcome.
+        match read_governed(stream, policy, served, false) {
+            Ready(raw, keep_alive) => {
+                served += 1
+                mut resp = handler(raw)
+                ro bg = resp.take_background()
+                if resp.take_upgrade().is_some() {
+                    resp = ServerResponse.text(501, "TLS upgrade unavailable")
+                    running = false
+                } else {
+                    running = keep_alive
+                }
+                resp.header("Connection", if running { "keep-alive" } else { "close" })
+                match write_response_keepalive(stream, resp) {
+                    Ok(_) => run_background(bg)
+                    Err(_) => { aborted = true; running = false }
+                }
+            }
+            EarlyResponse(mut resp) => {
+                resp.header("Connection", "close")
+                match write_response_keepalive(stream, resp) {
+                    Ok(_) => ()
+                    Err(_) => { aborted = true }
+                }
+                running = false
+            }
+            ConnectionDone => { aborted = true; running = false }
+        }
+    }
+    if aborted { stream.abort() } else { stream.close() }
 }
