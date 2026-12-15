@@ -6,7 +6,7 @@ import std.net.{TcpListener, TcpStream, SocketAddr, real_net}
 import tls.{TlsStream, ServerConfig, ClientConfig, VerificationMode}
 import polaris.{Router, ServerRequest, ServerResponse, StreamBody, HeaderMap}
 import polaris.net.{ServerPolicy}
-import polaris.serve.{serve_router_tls}
+import polaris.serve.{serve_router_tls, serve_router_tls_with_config}
 
 fn cert() -> []u8 => embed("../net/testdata/localhost_cert.pem")
 fn config() -> ServerConfig => ServerConfig.new(cert(), embed("../net/testdata/localhost_key.pem"))
@@ -227,6 +227,67 @@ test "HTTPS: truncated frames never dispatch and handshake deadline ends before 
                 client.abort()
                 ro elapsed = (Monotonic.now() - started).nanos()
                 assert(elapsed >= 700000000 && elapsed < 3000000000)
+            }
+        }
+    }
+}
+
+fn rotating_config(version AtomicIntCell, calls AtomicIntCell) -> fn() forbid Exclusive -> ServerConfig {
+    || {
+        calls.fetch_add(1)
+        if version.load() == 0 { config() }
+        else { config().alpn_protocols(["http/1.1"]) }
+    }
+}
+
+fn connect_with_alpn(port int) Net -> TlsStream {
+    consume tcp = TcpStream.connect(SocketAddr.loopback(port))!!
+    ro cfg = ClientConfig.new("localhost").verification(VerificationMode.CustomRoots(cert())).alpn_protocols(["http/1.1"])
+    TlsStream.connect(tcp, cfg)!!
+}
+
+test "HTTPS: two listeners sample one provider per connection and retain live sessions" {
+    with Net = real_net() {
+        ro (tx, rx) = Channel[u16].new(2)
+        ro stop = CancelToken.new()
+        ro hits = AtomicIntCell.new(0)
+        ro relay_stop = CancelToken.new()
+        ro version = AtomicIntCell.new(0)
+        ro calls = AtomicIntCell.new(0)
+        supervised {
+            spawn {
+                consume a = TcpListener.bind(SocketAddr.loopback(0))!!
+                tx.send(a.local_port())
+                serve_router_tls_with_config(a, rotating_config(version, calls), routes(hits), ServerPolicy.new(), stop: Some(stop))
+            }
+            spawn {
+                consume b = TcpListener.bind(SocketAddr.loopback(0))!!
+                tx.send(b.local_port())
+                serve_router_tls_with_config(b, rotating_config(version, calls), routes(hits), ServerPolicy.new(), stop: Some(relay_stop))
+            }
+            spawn {
+                defer { relay_stop.cancel("relay done") }
+                defer { stop.cancel("direct done") }
+                ro x = (rx.recv() ?? 0 as u16) as int
+                ro y = (rx.recv() ?? 0 as u16) as int
+                consume old = connect_with_alpn(x)
+                consume other = connect_with_alpn(y)
+                assert(old.alpn_negotiated().is_none() && other.alpn_negotiated().is_none())
+                ro request = "POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: 4\r\n\r\nping"
+                assert(exchange(old, request, "ping").contains("ping"))
+                assert(calls.load() == 2)
+                version.store(1)
+                consume next = connect_with_alpn(x)
+                consume relay = connect_with_alpn(y)
+                assert((next.alpn_negotiated() ?? "") == "http/1.1")
+                assert((relay.alpn_negotiated() ?? "") == "http/1.1")
+                assert(exchange(old, request, "ping").contains("ping"))
+                assert(old.alpn_negotiated().is_none())
+                assert(calls.load() == 4 && hits.load() == 2)
+                next.close()
+                relay.close()
+                other.close()
+                old.close()
             }
         }
     }

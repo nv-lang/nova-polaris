@@ -114,7 +114,7 @@ test "cancel a stalled HTTPS handshake: release the permit and close TCP" {
                         tok.cancel("cancel handshake")
                     }
                     match gate.try_acquire() {
-                        Some(consume slot) => serve_admitted(slot, tcp, Some(cfg), fixed_handler, ServerPolicy.new())
+                        Some(consume slot) => serve_admitted(slot, tcp, Some(cfg), None, fixed_handler, ServerPolicy.new())
                         None => panic("missing initial slot")
                     }
                 }
@@ -227,7 +227,7 @@ test "HTTPS: handshake reads and writes share one absolute deadline" {
                     }
                 } {
                     match gate.try_acquire() {
-                        Some(consume slot) => serve_admitted(slot, tcp, Some(cfg), fixed_handler, policy)
+                        Some(consume slot) => serve_admitted(slot, tcp, Some(cfg), None, fixed_handler, policy)
                         None => panic("missing handshake permit")
                     }
                 }

@@ -7,7 +7,7 @@ module polaris.serve
 import std.net.{TcpListener, NetError}
 import tls.{TlsStream, ServerConfig, TlsError}
 import polaris.{Router, router_callback, router_callback_with_limits, Log}
-import polaris.net.{handle_connection_tls, ServerPolicy, serve_secure}
+import polaris.net.{handle_connection_tls, ServerPolicy, serve_secure, serve_secure_with_config}
 
 /// `handle_connection_router`, but over an already TLS-handshaked
 /// `TlsStream` (thin sugar over `handle_connection_tls`, mirrors that
@@ -73,4 +73,18 @@ export fn serve_tls(addr str, tls_cfg ServerConfig, router Router) Net Time Deta
 /// Raw TCP upgrade hooks cannot take ownership of an encrypted stream.
 export fn serve_router_tls(consume listener TcpListener, tls_cfg ServerConfig, router Router, policy ServerPolicy, stop Option[CancelToken] = None) Net Time Detach {
     serve_secure(listener, tls_cfg, router_callback_with_limits(router, policy.multipart_limits()), policy, stop)
+}
+
+/// `serve_router_tls` with a rotating certificate pair. `current` supplies
+/// the `ServerConfig` for one connection; it is called once per admitted
+/// connection, after admission and before the handshake, and never while the
+/// listener is over `max_inflight`. Two listeners may read one source.
+///
+/// `current` runs in the connection's detached fiber: it must not do I/O, and
+/// anything it shares with its writer has to be a `#share` value (a cell under
+/// a `Mutex`). Return an owned value, not an alias of storage the writer
+/// replaces. Whether the new pair is valid stays with the application: an
+/// invalid pair fails that connection's handshake only.
+export fn serve_router_tls_with_config(consume listener TcpListener, current fn() forbid Exclusive -> ServerConfig, router Router, policy ServerPolicy, stop Option[CancelToken] = None) Net Time Detach {
+    serve_secure_with_config(listener, current, router_callback_with_limits(router, policy.multipart_limits()), policy, stop)
 }

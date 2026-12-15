@@ -586,15 +586,26 @@ export fn serve_connection(consume stream TcpStream, handler fn([]u8) forbid Exc
 
 #stable(since = "0.1")
 export fn serve(consume listener TcpListener, handler fn([]u8) forbid Exclusive -> ServerResponse, policy ServerPolicy, stop Option[CancelToken] = None) Net Time Detach {
-    accept_governed(listener, None, handler, policy, stop)
+    accept_governed(listener, None, None, handler, policy, stop)
 }
 
 /// Policy-driven HTTPS accept loop. The router adapter supplies multipart limits.
 export fn serve_secure(consume listener TcpListener, tls_cfg ServerConfig, handler fn([]u8) forbid Exclusive -> ServerResponse, policy ServerPolicy, stop Option[CancelToken]) Net Time Detach {
-    accept_governed(listener, Some(tls_cfg), handler, policy, stop)
+    accept_governed(listener, Some(tls_cfg), None, handler, policy, stop)
 }
 
-fn accept_governed(consume listener TcpListener, tls_cfg Option[ServerConfig], handler fn([]u8) forbid Exclusive -> ServerResponse, policy ServerPolicy, stop Option[CancelToken]) Net Time Detach {
+/// Policy-driven HTTPS accept loop whose certificate pair comes from
+/// `current`. The provider is called once per admitted connection, after the
+/// admission slot is taken and before the handshake; an overloaded listener
+/// never calls it. It must not do I/O: it runs inside the connection's
+/// detached fiber, so a shared source has to be a `#share` value.
+export fn serve_secure_with_config(consume listener TcpListener, current fn() forbid Exclusive -> ServerConfig, handler fn([]u8) forbid Exclusive -> ServerResponse, policy ServerPolicy, stop Option[CancelToken]) Net Time Detach {
+    accept_governed(listener, None, Some(ConfigProvider { get: current }), handler, policy, stop)
+}
+
+type ConfigProvider { get fn() forbid Exclusive -> ServerConfig }
+
+fn accept_governed(consume listener TcpListener, tls_cfg Option[ServerConfig], current Option[ConfigProvider], handler fn([]u8) forbid Exclusive -> ServerResponse, policy ServerPolicy, stop Option[CancelToken]) Net Time Detach {
     mut inflight = Semaphore.new(policy.max_inflight())
     mut reject_log = RejectLog.new()
     // A caller that passed no token still gets the same code path: a fresh
@@ -622,10 +633,10 @@ fn accept_governed(consume listener TcpListener, tls_cfg Option[ServerConfig], h
             Ok(consume stream) => {
                 detach consume stream {
                     match inflight.try_acquire() {
-                        Some(consume slot) => serve_admitted(slot, stream, tls_cfg, handler, policy)
+                        Some(consume slot) => serve_admitted(slot, stream, tls_cfg, current, handler, policy)
                         None => {
                             reject_log.record()
-                            if tls_cfg.is_none() && policy.reject_with_503() {
+                            if tls_cfg.is_none() && current.is_none() && policy.reject_with_503() {
                                 ro _ = stream.write_all("HTTP/1.1 503 Service Unavailable\r\nRetry-After: 1\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
                             }
                         }
@@ -679,11 +690,19 @@ fn accept_governed(consume listener TcpListener, tls_cfg Option[ServerConfig], h
 
 // A match binding alone does not arm cleanup. Keep the permit in a
 // consume binding outside every operation that can fail or be cancelled.
-fn serve_admitted(consume slot Permit, consume stream TcpStream, tls_cfg Option[ServerConfig], handler fn([]u8) forbid Exclusive -> ServerResponse, policy ServerPolicy) Net Time {
+fn serve_admitted(consume slot Permit, consume stream TcpStream, tls_cfg Option[ServerConfig], current Option[ConfigProvider], handler fn([]u8) forbid Exclusive -> ServerResponse, policy ServerPolicy) Net Time {
     consume slot {
+        // One snapshot, taken here: the slot is held and no TLS or HTTP work
+        // has started. The provider is not called under any lock of ours and
+        // not at all on the reject path above.
         match tls_cfg {
             Some(cfg) => serve_admitted_tls(stream, cfg, handler, policy)
-            None => { ro _ = serve_connection(stream, handler, policy) }
+            None => {
+                match current {
+                    Some(provide) => serve_admitted_tls(stream, provide.get(), handler, policy)
+                    None => { ro _ = serve_connection(stream, handler, policy) }
+                }
+            }
         }
     }
 }
