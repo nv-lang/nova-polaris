@@ -7,3 +7,4 @@ description = "embedded static assets with index fallback and cache headers"
 
 [dependencies]
 polaris = { path = "../.." }
+tls = { git = "https://github.com/nv-lang/nova-tls", version = ">=0.3.3, <0.4.0" }

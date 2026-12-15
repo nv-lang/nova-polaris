@@ -109,6 +109,14 @@ end-to-end `main()`, который сокращённо описывает doc-
 
 ## HTTPS
 
+При сборке на Oracle 0.1.17 добавьте эту строку в раздел `[dependencies]`
+файла `nova.toml` приложения даже для обычного HTTP-сервера. Прямая
+зависимость нужна для линковки нативных функций TLS, которые использует Polaris.
+
+```toml
+tls = { git = "https://github.com/nv-lang/nova-tls", version = ">=0.3.3, <0.4.0" }
+```
+
 Вызов из функции с эффектами `Net Time Detach` передаёт серверу уже
 привязанный `TcpListener`. Подготовьте `tls_cfg` типа `tls.ServerConfig`,
 маршрутизатор `app` и токен `stop` типа `CancelToken`.

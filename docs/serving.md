@@ -106,6 +106,14 @@ See [`overview.md`](overview.md#minimal-server) for the minimal end-to-end
 
 ## HTTPS
 
+With Oracle 0.1.17, add the following line under `[dependencies]` in the
+application's `nova.toml`, even for a plain HTTP server. The linker needs
+a direct dependency to include the native TLS functions used by Polaris.
+
+```toml
+tls = { git = "https://github.com/nv-lang/nova-tls", version = ">=0.3.3, <0.4.0" }
+```
+
 Call from a function with `Net Time Detach`. The server consumes a bound
 `TcpListener`. Supply a `tls.ServerConfig`, a `Router` and an optional
 `CancelToken` for shutdown.

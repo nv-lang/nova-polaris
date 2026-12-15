@@ -7,3 +7,4 @@ description = "Polaris example 01 — Router.new + one get + serve: ten lines to
 
 [dependencies]
 polaris = { path = "../.." }
+tls = { git = "https://github.com/nv-lang/nova-tls", version = ">=0.3.3, <0.4.0" }

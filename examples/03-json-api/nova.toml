@@ -7,3 +7,4 @@ description = "REST CRUD in-memory todos with typed JSON extraction and IntoResp
 
 [dependencies]
 polaris = { path = "../.." }
+tls = { git = "https://github.com/nv-lang/nova-tls", version = ">=0.3.3, <0.4.0" }
