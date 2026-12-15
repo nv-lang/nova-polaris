@@ -29,73 +29,40 @@
 module polaris.net
 
 import std.net.{TcpStream}
+import std.io.{Read, Write, write_all}
 import std.time.duration
 import polaris.{ServerResponse}
 
 // ── Single deadline-guarded read (deliverable 3 primitive) ────────────────
 //
-// One `read_bytes` call raced against an ABSOLUTE `Monotonic` deadline via
-// a REAL `supervised(deadline:)` scope — the exact shape `examples/flagship/
-// aggregator/src/app/aggregate.nv`'s `fetch_guarded` already proves for
-// racing a `Net` op against a shared deadline, and `std/net/tcp_share_test.nv`
-// proves for a per-fiber `share()`-copy's auto-cleanup. `s.share()` inline
-// as the `spawn consume` initializer (mirrors that test's `spawn consume w1
-// = c.share() { ... }`) hands the CHILD fiber its own rc-counted alias for
-// exactly this one read; the fiber's own `Cleanup` impl (`TcpStream consume
-// @cleanup`) closes that share when the child exits (deadline-cancelled OR
-// finished normally) — the ORIGINAL `s` in the caller is untouched either
-// way (still open, rc decremented back down), so the same `s` can be reused
-// for the NEXT `read_attempt` (next header chunk, or the next request on a
-// keep-alive connection).
+// A direct Net wait parks the owner inside the deadline scope. TLS has
+// one mutable session and cannot lend a second handle to a reader fiber.
 type ReadAttempt enum
     | Bytes([]u8)
     | TimedOut
     | Errored
 
-fn read_attempt(mut s TcpStream, deadline Monotonic) Net Time -> ReadAttempt {
-    ro (tx, rx) = Channel[[]u8].new(1)
-    // D441: Fail-обработчик исполняется в файбере падающей операции —
-    // голый `mut`-флаг здесь был бы гонкой (E_HANDLER_MUT_CAPTURE_IN_FIBER),
-    // AtomicBool из белого списка синхронизированных типов.
-    mut timed_out = AtomicBool.new(false)
-    with Fail[TimeoutError] = |_e| {
-        timed_out.store(true)
-        interrupt ()
-    } {
+fn read_attempt[S Read](mut s S, deadline Monotonic) Net Time -> ReadAttempt {
+    with Fail[TimeoutError] = |_e| { interrupt ReadAttempt.TimedOut } {
         supervised(deadline: deadline) {
-            spawn consume shs = s.share() { // не `ws`: модуль http.ws затеняет локаль — [M-module-name-shadows-local] (221.1 №49)
-                match shs.read_bytes(65536) {
-                    Ok(chunk) => { ro _ = tx.try_send(chunk) }
-                    Err(_)    => ()
-                }
+            mut buf = []u8.new()
+            buf.resize(65536, 0)
+            match s.read(buf) {
+                Ok(n) => ReadAttempt.Bytes(buf[0..n])
+                Err(_) => ReadAttempt.Errored
             }
-        }
-    }
-    if timed_out.load() {
-        ReadAttempt.TimedOut
-    } else {
-        match rx.try_recv() {
-            Some(chunk) => ReadAttempt.Bytes(chunk)
-            None        => ReadAttempt.Errored
         }
     }
 }
 
-// ── Header-block phase: idle-deadline (waiting for the first byte) THEN a
-//    fresh header-deadline (completing the block once it has started) ────
-
-// Variant named `Complete` (not `Ready`) — deliberately distinct from
-// `GovernedRead.Ready` below: after hitting one same-CU bare-name collision
-// already during this pass (`config.nv`'s own header note), enum-variant
-// names across sibling types in this module are kept distinct on purpose
-// rather than relying on match/construction being scoped correctly.
 type HeaderPhase enum
     | Complete([]u8, int) // accumulated bytes, index of the CRLFCRLF terminator
+    | HeaderTooLarge
     | IdleTimeout          // no byte ever arrived — quiet close, not an error
     | HeaderTimeout        // slowloris: some bytes arrived, block never completed
     | Broken               // EOF/error mid-header — quiet close
 
-fn read_header_phase(mut s TcpStream, policy ServerPolicy) Net Time -> HeaderPhase {
+fn read_header_phase[S Read](mut s S, policy ServerPolicy) Net Time -> HeaderPhase {
     ro idle_dl = Monotonic.now() + policy.idle_deadline()
     mut acc []u8 = []u8.new()
     mut header_end = -1
@@ -118,6 +85,8 @@ fn read_header_phase(mut s TcpStream, policy ServerPolicy) Net Time -> HeaderPha
                 } else {
                     acc.append(chunk)
                     header_end = dcrlf(acc)
+                    ro head_size = if header_end < 0 { acc.len() } else { header_end + 4 }
+                    if head_size > policy.max_header_bytes() { return HeaderPhase.HeaderTooLarge }
                     if !header_dl_set {
                         header_dl_set = true
                         header_dl = Monotonic.now() + policy.header_deadline()
@@ -147,6 +116,7 @@ fn read_header_phase(mut s TcpStream, policy ServerPolicy) Net Time -> HeaderPha
 // ── Body phase: identity (Content-Length) or chunked, size-capped ────────
 
 type BodyPhase enum
+    | TransportError
     | Body([]u8)
     | TooLarge
     | TimedOut
@@ -156,7 +126,7 @@ type BodyPhase enum
 // request` below) hands it in once and never reuses the caller's binding
 // afterward, so an in-out param is the cheapest fix (D246 canon (a)) — no
 // independent copy needed.
-fn read_body_identity(mut s TcpStream, need int, mut already []u8, deadline Monotonic) Net Time -> BodyPhase {
+fn read_body_identity[S Read](mut s S, need int, mut already []u8, deadline Monotonic) Net Time -> BodyPhase {
     mut acc = already
     mut reading = acc.len() < need
     mut timed_out = false
@@ -168,7 +138,7 @@ fn read_body_identity(mut s TcpStream, need int, mut already []u8, deadline Mono
                 else { acc.append(chunk); reading = acc.len() < need }
             }
             TimedOut => { reading = false; timed_out = true }
-            Errored  => { reading = false; broken = true }
+            Errored  => return BodyPhase.TransportError
         }
     }
     if timed_out { BodyPhase.TimedOut }
@@ -178,56 +148,66 @@ fn read_body_identity(mut s TcpStream, need int, mut already []u8, deadline Mono
 
 // Same rationale as `read_body_identity` above — `already` is `mut` (in-out,
 // D246 canon (a)), the sole call site never reuses its own binding after.
-fn read_body_chunked(mut s TcpStream, mut already []u8, max_bytes int, deadline Monotonic) Net Time -> BodyPhase {
+fn read_body_chunked[S Read](mut s S, mut already []u8, policy ServerPolicy, deadline Monotonic) Net Time -> BodyPhase {
     mut buf = already
     mut out = WriteBuffer.new()
     mut pos = 0
     mut decoded_len = 0
-    mut done = false
-    mut timed_out = false
-    mut broken = false
-    mut too_large = false
-    while !done && !timed_out && !broken && !too_large {
+    mut trailers = false
+    mut trailer_bytes = 0
+    while true {
+        // Retire decoded wire bytes. A stream of small chunks must not keep
+        // all of its chunk extensions alive alongside the decoded body.
+        if pos >= 65536 {
+            buf = buf[pos..buf.len()]
+            pos = 0
+        }
         match find_crlf_from(buf, pos) {
             Some(eol) => {
-                match parse_chunk_size_line(buf[pos..eol]) {
-                    Some(size) => {
-                        ro data_start = eol + 2
-                        ro data_end = data_start + size
-                        if size == 0 {
-                            done = true   // last-chunk; trailers (if any) ignored (CORE, matches client.wire's own decoder)
-                        } else if buf.len() >= data_end + 2 {
-                            out.write_bytes(buf[data_start..data_end])
-                            decoded_len = decoded_len + size
-                            if decoded_len > max_bytes {
-                                too_large = true
-                            } else {
-                                pos = data_end + 2
-                            }
-                        } else {
-                            match read_attempt(s, deadline) {
-                                Bytes(chunk) => { if chunk.len() == 0 { broken = true } else { buf.append(chunk) } }
-                                TimedOut => { timed_out = true }
-                                Errored  => { broken = true }
-                            }
-                        }
+                if eol - pos > policy.max_header_bytes() { return BodyPhase.Malformed }
+                if trailers {
+                    trailer_bytes += eol + 2 - pos
+                    if trailer_bytes > policy.max_header_bytes() { return BodyPhase.Malformed }
+                    if eol == pos { return BodyPhase.Body(out.into_bytes()) }
+                    pos = eol + 2
+                    continue
+                }
+                ro size = match parse_chunk_size_line(buf[pos..eol]) {
+                    Some(n) => n
+                    None => return BodyPhase.Malformed
+                }
+                if size > policy.max_body_bytes() - decoded_len { return BodyPhase.TooLarge }
+                ro start = eol + 2
+                if size == 0 {
+                    trailers = true
+                    pos = start
+                    continue
+                }
+                if size <= buf.len() - start - 2 {
+                    ro end = start + size
+                    if (buf[end] as int) != 13 || (buf[end + 1] as int) != 10 {
+                        return BodyPhase.Malformed
                     }
-                    None => { broken = true }
+                    out.write_bytes(buf[start..end])
+                    decoded_len += size
+                    pos = end + 2
+                    continue
                 }
             }
             None => {
-                match read_attempt(s, deadline) {
-                    Bytes(chunk) => { if chunk.len() == 0 { broken = true } else { buf.append(chunk) } }
-                    TimedOut => { timed_out = true }
-                    Errored  => { broken = true }
-                }
+                if buf.len() - pos > policy.max_header_bytes() { return BodyPhase.Malformed }
             }
         }
+        match read_attempt(s, deadline) {
+            Bytes(chunk) => {
+                if chunk.len() == 0 { return BodyPhase.Malformed }
+                buf.append(chunk)
+            }
+            TimedOut => return BodyPhase.TimedOut
+            Errored => return BodyPhase.TransportError
+        }
     }
-    if too_large { BodyPhase.TooLarge }
-    else if timed_out { BodyPhase.TimedOut }
-    else if broken { BodyPhase.Malformed }
-    else { BodyPhase.Body(out.into_bytes()) }
+    BodyPhase.Malformed
 }
 
 // ── Raw-request rebuild: splice the decoded body back behind an honest
@@ -270,7 +250,7 @@ fn headers_without_transfer_encoding(acc []u8, header_end int) -> []u8 {
             buf.write_bytes(line)
             buf.write_str("\r\n")
             first_line = false
-        } else if !starts_with_ci(line, "transfer-encoding") {
+        } else if !starts_with_ci(line, "transfer-encoding:") {
             buf.write_bytes(line)
             buf.write_str("\r\n")
         }
@@ -298,8 +278,47 @@ fn lower_head(acc []u8, header_end int) -> str {
     unsafe { head_bytes.to_str_unchecked() }.to_ascii_lower()
 }
 
+type RequestFraming value { chunked bool, length int }
+
+// Read framing fields at line boundaries. Reject ambiguous lengths before
+// sending Continue. The router validates the complete decoded request.
+fn request_framing(acc []u8, header_end int) -> Option[RequestFraming] {
+    mut pos = (find_crlf_from(acc, 0) ?? header_end) + 2
+    mut length = 0
+    mut seen_length = false
+    mut chunked = false
+    while pos < header_end {
+        ro end = find_crlf_bounded(acc, pos, header_end) ?? header_end
+        ro line []u8 = acc[pos..end]
+        if starts_with_ci(line, "content-length:") {
+            if chunked { return None }
+            ro text = match line.to_str() { Ok(v) => v, Err(_) => return None }
+            for part in text[15..text.byte_len()].split(",") {
+                ro digits = part.trim_ascii()
+                if digits.byte_len() == 0 { return None }
+                mut value = 0
+                for c in digits.bytes() {
+                    ro d = (c as int) - 48
+                    if d < 0 || d > 9 || value > (9223372036854775807 - d) / 10 { return None }
+                    value = value * 10 + d
+                }
+                if seen_length && length != value { return None }
+                length = value
+                seen_length = true
+            }
+        } else if starts_with_ci(line, "transfer-encoding:") {
+            if seen_length || chunked { return None }
+            ro text = match line.to_str() { Ok(v) => v, Err(_) => return None }
+            if text[18..text.byte_len()].trim_ascii().to_ascii_lower() != "chunked" { return None }
+            chunked = true
+        }
+        pos = end + 2
+    }
+    Some(RequestFraming { chunked, length })
+}
+
 fn is_chunked(acc []u8, header_end int) -> bool =>
-    header_value_contains(lower_head(acc, header_end), "transfer-encoding:", "chunked")
+    match request_framing(acc, header_end) { Some(f) => f.chunked, None => false }
 
 fn expects_100_continue(acc []u8, header_end int) -> bool =>
     header_value_contains(lower_head(acc, header_end), "expect:", "100-continue")
@@ -399,11 +418,13 @@ fn parse_chunk_size_line(line []u8) -> Option[int] {
         ro c = line[i] as int
         ro d = hex_digit_val(c)
         if d >= 0 {
+            if val > (9223372036854775807 - d) / 16 { return None }
             val = val * 16 + d
             seen = true
             i += 1
         } else {
-            stop = true   // ';chunk-ext' or trailing junk — stop parsing digits
+            if c != 59 { return None }
+            stop = true   // chunk extension
         }
     }
     if seen { Some(val) } else { None }
@@ -427,21 +448,39 @@ type GovernedRead enum
 
 #stable(since = "0.1")
 export fn read_one_request(mut s TcpStream, policy ServerPolicy, served_count int) Net Time -> GovernedRead {
+    read_governed(s, policy, served_count, true)
+}
+
+fn timeout_response(reply bool) -> GovernedRead {
+    if reply { GovernedRead.EarlyResponse(ServerResponse.text(408, "408 request timeout")) }
+    else { GovernedRead.ConnectionDone }
+}
+
+fn read_governed[S Read + Write](mut s S, policy ServerPolicy, served_count int, reply_on_read_failure bool) Net Time -> GovernedRead {
     match read_header_phase(s, policy) {
+        HeaderTooLarge => GovernedRead.EarlyResponse(ServerResponse.text(431, "431 request header fields too large"))
         IdleTimeout => GovernedRead.ConnectionDone
         Broken      => GovernedRead.ConnectionDone
-        HeaderTimeout => GovernedRead.EarlyResponse(ServerResponse.text(408, "408 request timeout"))
+        HeaderTimeout => timeout_response(reply_on_read_failure)
         Complete(acc, header_end) => {
             ro http10 = is_http10(acc, header_end)
             ro conn_hdr = connection_header_value(acc, header_end)
             ro keep_alive = should_keep_alive(http10, conn_hdr, served_count + 1, policy.max_requests_per_conn())
-            ro chunked = is_chunked(acc, header_end)
-            ro declared_len = content_length_of(acc, header_end)
+            // Validate framing before sending Continue or allocating a body.
+            ro framing = match request_framing(acc, header_end) {
+                Some(f) => f
+                None => return GovernedRead.EarlyResponse(ServerResponse.text(400, "400 bad request"))
+            }
+            ro chunked = framing.chunked
+            ro declared_len = framing.length
             if !chunked && declared_len > policy.max_body_bytes() {
                 GovernedRead.EarlyResponse(ServerResponse.text(413, "413 payload too large"))
             } else {
                 if expects_100_continue(acc, header_end) {
-                    ro _ = s.write_all("HTTP/1.1 100 Continue\r\n\r\n".bytes())
+                    match write_all(s, "HTTP/1.1 100 Continue\r\n\r\n".bytes()) {
+                        Ok(_) => ()
+                        Err(_) => return GovernedRead.ConnectionDone
+                    }
                 }
                 ro body_start = header_end + 4
                 // `mut` (not `ro`): passed into a `mut already` param below
@@ -450,7 +489,7 @@ export fn read_one_request(mut s TcpStream, policy ServerPolicy, served_count in
                 mut already []u8 = acc[body_start..acc.len()]
                 ro read_dl = Monotonic.now() + policy.read_deadline()
                 ro outcome = if chunked {
-                    read_body_chunked(s, already, policy.max_body_bytes(), read_dl)
+                    read_body_chunked(s, already, policy, read_dl)
                 } else if declared_len == 0 {
                     BodyPhase.Body([]u8.new())
                 } else {
@@ -462,7 +501,8 @@ export fn read_one_request(mut s TcpStream, policy ServerPolicy, served_count in
                         GovernedRead.Ready(raw, keep_alive)
                     }
                     TooLarge => GovernedRead.EarlyResponse(ServerResponse.text(413, "413 payload too large"))
-                    TimedOut => GovernedRead.EarlyResponse(ServerResponse.text(408, "408 request timeout"))
+                    TimedOut => timeout_response(reply_on_read_failure)
+                    TransportError => if reply_on_read_failure { GovernedRead.EarlyResponse(ServerResponse.text(400, "400 bad request")) } else { GovernedRead.ConnectionDone }
                     Malformed => GovernedRead.EarlyResponse(ServerResponse.text(400, "400 bad request"))
                 }
             }

@@ -19,6 +19,7 @@ control), streaming/SSE-ответы и отложенная работа в д�
 - [Слои: `polaris.net` vs `polaris.serve`](#слои-polarisnet-vs-polarisserve)
 - [`ServerPolicy`](#serverpolicy)
 - [Запуск accept-loop](#запуск-accept-loop)
+- [HTTPS](#https)
 - [Streaming и SSE](#streaming-и-sse)
 - [Фоновые задачи](#фоновые-задачи)
 - [Эффект `Log`](#эффект-log)
@@ -61,6 +62,8 @@ test "serving: ServerPolicy documented defaults + fluent tuning" {
 | `max_inflight` | 16 | сколько соединений обрабатывается одновременно, прежде чем admission начнёт отклонять |
 | `reject_with_503` | `true` | сверх-лимитный accept получает настоящий `503` (вместо голого close) |
 | `max_requests_per_conn` | 100 | сколько запросов обслуживается на одном keep-alive соединении, прежде чем принудительный `Connection: close` |
+| `handshake_deadline` | 5 с | время рукопожатия TLS |
+| `max_header_bytes` | 65536 | строка запроса и заголовки с завершающим CRLF, превышение даёт 431 |
 | `header_deadline` / `read_deadline` | 5с / 5с | защита от slowloris — блок заголовков / чтение тела, у каждого своё окно |
 | `idle_deadline` | 60с | как долго открытое keep-alive соединение может простаивать |
 | `max_body_bytes` | 1 МиБ | лимит тела запроса — превышение это `413`, никогда неограниченный рост буфера |
@@ -103,6 +106,54 @@ keep-alive) и логируется через ambient [эффект `Log`](#э�
 
 См. [`overview.md`](overview.ru.md#минимальный-сервер) для минимального
 end-to-end `main()`, который сокращённо описывает doc-comment этой функции.
+
+## HTTPS
+
+Вызов из функции с эффектами `Net Time Detach` передаёт серверу уже
+привязанный `TcpListener`. Подготовьте `tls_cfg` типа `tls.ServerConfig`,
+маршрутизатор `app` и токен `stop` типа `CancelToken`.
+
+```nova
+import polaris.serve.{serve_router_tls}
+import polaris.net.{ServerPolicy}
+import std.time.duration
+
+mut policy = ServerPolicy.new()
+policy.max_inflight(32)
+policy.handshake_deadline(5.to_seconds())
+policy.max_header_bytes(65536)
+policy.max_body_bytes(33554432)
+policy.read_deadline(10.to_seconds())
+policy.idle_deadline(30.to_seconds())
+policy.max_requests_per_conn(100)
+serve_router_tls(listener, tls_cfg, app, policy, stop: Some(stop))
+```
+
+При отмене ожидающего чтения рантайм закрывает TCP. Если срок истёк
+внутри `Net.read`, сервер освобождает TLS без дальнейшей записи. Отсутствие
+`close_notify` указывает на возможный обрыв. Принимать можно только
+полностью полученное по правилам HTTP сообщение. Ответ 408
+в этом случае не гарантируется. Неполный запрос не попадает в обработчик.
+
+Единый абсолютный срок рукопожатия охватывает чтение и запись. Он
+заканчивается до обработки HTTP. При штатном закрытии сервер даёт одну
+секунду на отправку `close_notify`. После отмены повторной записи нет.
+Ответ и завершение TLS выполняет один файбер. Этот срок не ограничивает
+потоковую передачу ответа.
+
+Слот занят от начала рукопожатия до закрытия соединения. При перегрузке
+сервер закрывает TCP до TLS. Ответ 503 открытым текстом не отправляется.
+Отмена `stop` останавливает приём и даёт текущим соединениям время
+`graceful_drain`, как в `serve_router`.
+
+Укажите в ALPN только HTTP/1.1 или оставьте список пустым. Запросы
+обрабатываются последовательно. Для одного запроса установите
+`max_requests_per_conn(1)`. Срок простоя действует до первого байта,
+затем начинаются отдельные сроки чтения заголовков и тела. Лимит тела
+в примере равен 32 МиБ после декодирования chunked. Потоковые ответы
+`StreamBody` передаются по частям. Передача сокета в TCP upgrade
+недоступна. Прежняя `serve_tls(addr, tls_cfg, app)` сохраняет режим
+одного запроса на соединение.
 
 ## Streaming и SSE
 

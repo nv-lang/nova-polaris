@@ -26,6 +26,8 @@
 
 module polaris.net
 
+import std.time.duration
+
 // ── ServerPolicy defaults + builders ──────────────────────────────────────
 
 test "ServerPolicy.new(): documented defaults" {
@@ -139,4 +141,27 @@ test "rebuild_framed_request: identity path is byte-identical passthrough" {
     ro s = unsafe { out.to_str_unchecked() }
     assert(s.contains("Content-Length: 5"))
     assert(s.contains("hello"))
+}
+
+test "governed framing matches complete field names and rejects ambiguous lengths" {
+    ro (a, ea) = raw("POST / HTTP/1.1\r\nHost: h\r\nX-Content-Length: 42\r\nContent-Length:\t11")
+    ro framing = request_framing(a, ea)!!
+    assert(!framing.chunked && framing.length == 11)
+    ro (b, eb) = raw("POST / HTTP/1.1\r\nContent-Length: 1\r\nContent-Length: 2")
+    assert(request_framing(b, eb).is_none())
+    ro (c, ec) = raw("POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\nContent-Length: 10")
+    assert(request_framing(c, ec).is_none())
+    ro (d, ed) = raw("POST / HTTP/1.1\r\nContent-Length: 9223372036854775808")
+    assert(request_framing(d, ed).is_none())
+    assert(parse_chunk_size_line("8000000000000000".bytes()).is_none())
+}
+
+test "TLS handshake and header budgets are independently configurable" {
+    mut policy = ServerPolicy.new()
+    assert(policy.handshake_deadline().nanos() == 5000000000)
+    assert(policy.max_header_bytes() == 65536)
+    policy.handshake_deadline(2.to_seconds()).max_header_bytes(8192)
+    assert(policy.handshake_deadline().nanos() == 2000000000)
+    assert(policy.header_deadline().nanos() == 5000000000)
+    assert(policy.max_header_bytes() == 8192)
 }

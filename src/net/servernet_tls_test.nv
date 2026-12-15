@@ -23,7 +23,10 @@
 
 module polaris.net
 
-import std.net.{TcpListener, TcpStream, SocketAddr, real_net}
+import std.runtime.sync.{Semaphore, AtomicIntCell}
+import std.time.duration
+
+import std.net.{TcpListener, TcpStream, SocketAddr, real_net, NetError}
 import tls.{TlsStream, TlsError, ServerConfig, ClientConfig, VerificationMode}
 import polaris.{ServerResponse, StatusCode}
 
@@ -87,6 +90,159 @@ test "smoke: TLS loopback client -> handle_connection_tls -> decrypted HTTP resp
                 ro resp_text = resp_bytes.to_str() ?? ""
                 assert(resp_text.contains("200"))
                 assert(resp_text.contains("hello_tls_test"))
+            }
+        }
+    }
+}
+
+test "cancel a stalled HTTPS handshake: release the permit and close TCP" {
+    with Net = real_net() {
+        ro (tx, rx) = Channel[u16].new(1)
+        ro tok = CancelToken.new()
+        supervised {
+            spawn {
+                consume listener = TcpListener.bind(SocketAddr.loopback(0))!!
+                tx.send(listener.local_port())
+                consume tcp = listener.accept()!!
+                listener.close()
+                mut gate = Semaphore.new(1)
+                ro cfg = ServerConfig.new(fixture_cert(), fixture_key())
+                ro started = Monotonic.now()
+                supervised(cancel: tok) {
+                    spawn {
+                        150.to_millis().sleep()
+                        tok.cancel("cancel handshake")
+                    }
+                    match gate.try_acquire() {
+                        Some(consume slot) => serve_admitted(slot, tcp, Some(cfg), fixed_handler, ServerPolicy.new())
+                        None => panic("missing initial slot")
+                    }
+                }
+                assert(gate.available_permits() == 1)
+                assert((Monotonic.now() - started).nanos() < 3000000000)
+            }
+            spawn {
+                ro port = (rx.recv() ?? 0 as u16) as int
+                consume peer = TcpStream.connect(SocketAddr.loopback(port))!!
+                ro closed = match peer.read_bytes(64) { Ok(b) => b.len(), Err(_) => 0 }
+                peer.close()
+                assert(closed == 0)
+            }
+        }
+    }
+}
+
+// Keep the peer open until close returns. Parking the alert write in a real
+// read makes the deadline the only way out, independent of OS buffer sizes.
+test "HTTPS: bounded close_notify attempts one write and releases its slot" {
+    with Net = real_net() {
+        ro (tx, rx) = Channel[u16].new(1)
+        ro (release, wait) = Channel[int].new(1)
+        supervised {
+            spawn {
+                consume listener = TcpListener.bind(SocketAddr.loopback(0))!!
+                tx.send(listener.local_port())
+                consume tcp = listener.accept()!!
+                listener.close()
+                consume secured = must_tls(TlsStream.accept(tcp, ServerConfig.new(fixture_cert(), fixture_key())))
+                ro writes = AtomicIntCell.new(0)
+                ro closes = AtomicIntCell.new(0)
+                ro exits = AtomicIntCell.new(0)
+                mut gate = Semaphore.new(1)
+                ro started = Monotonic.now()
+                match gate.try_acquire() {
+                    Some(consume slot) => {
+                        consume slot {
+                            with ResourceTrace = effect ResourceTrace {
+                                on_resource_enter(_label) -> () { }
+                                on_resource_exit(label, _outcome, _ms, _overrun) -> () {
+                                    if label == "TlsStream" { exits.fetch_add(1) }
+                                }
+                            } {
+                                with Net = effect Net {
+                                    write(transport TcpStream, _data []u8) -> Result[int, NetError] {
+                                        writes.fetch_add(1)
+                                        mut buf []u8 = []u8.new()
+                                        buf.resize(1, 0 as u8)
+                                        with Net = real_net() { Net.read(transport, buf) }
+                                    }
+                                    close_stream(transport TcpStream) -> () {
+                                        closes.fetch_add(1)
+                                        with Net = real_net() { Net.close_stream(transport) }
+                                    }
+                                } {
+                                    finish_tls(secured, started + 120.to_millis())
+                                }
+                            }
+                        }
+                    }
+                    None => panic("missing close permit")
+                }
+                release.send(1)
+                ro elapsed = (Monotonic.now() - started).nanos()
+                assert(elapsed >= 80000000 && elapsed < 2000000000)
+                assert(writes.load() == 1 && closes.load() == 1 && exits.load() == 1)
+                assert(gate.available_permits() == 1)
+            }
+            spawn {
+                ro port = (rx.recv() ?? 0 as u16) as int
+                consume tcp = TcpStream.connect(SocketAddr.loopback(port))!!
+                consume peer = must_tls(TlsStream.connect(tcp, ClientConfig.new("localhost").verification(VerificationMode.CustomRoots(fixture_cert()))))
+                ro _ = wait.recv()
+                peer.abort()
+            }
+        }
+    }
+}
+
+// Delay ClientHello, then block the first server flight. Resetting the
+// budget between read and write would overshoot the original deadline.
+test "HTTPS: handshake reads and writes share one absolute deadline" {
+    with Net = real_net() {
+        ro (tx, rx) = Channel[u16].new(1)
+        supervised {
+            spawn {
+                consume listener = TcpListener.bind(SocketAddr.loopback(0))!!
+                tx.send(listener.local_port())
+                consume tcp = listener.accept()!!
+                listener.close()
+                mut policy = ServerPolicy.new()
+                policy.handshake_deadline(800.to_millis())
+                ro cfg = ServerConfig.new(fixture_cert(), fixture_key())
+                ro writes = AtomicIntCell.new(0)
+                mut gate = Semaphore.new(1)
+                ro started = Monotonic.now()
+                with Net = effect Net {
+                    read(transport TcpStream, mut buf []u8) -> Result[int, NetError] {
+                        with Net = real_net() { Net.read(transport, buf) }
+                    }
+                    close_stream(transport TcpStream) -> () {
+                        with Net = real_net() { Net.close_stream(transport) }
+                    }
+                    write(transport TcpStream, _data []u8) -> Result[int, NetError] {
+                        writes.fetch_add(1)
+                        mut buf []u8 = []u8.new()
+                        buf.resize(1, 0 as u8)
+                        with Net = real_net() { Net.read(transport, buf) }
+                    }
+                } {
+                    match gate.try_acquire() {
+                        Some(consume slot) => serve_admitted(slot, tcp, Some(cfg), fixed_handler, policy)
+                        None => panic("missing handshake permit")
+                    }
+                }
+                ro elapsed = (Monotonic.now() - started).nanos()
+                assert(elapsed >= 700000000 && elapsed < 1150000000)
+                assert(writes.load() == 1 && gate.available_permits() == 1)
+            }
+            spawn {
+                ro port = (rx.recv() ?? 0 as u16) as int
+                consume tcp = TcpStream.connect(SocketAddr.loopback(port))!!
+                500.to_millis().sleep()
+                match TlsStream.connect(tcp, ClientConfig.new("localhost").verification(VerificationMode.CustomRoots(fixture_cert()))) {
+                    Ok(consume unexpected) => { unexpected.abort(); panic("blocked handshake completed") }
+                    Err(_) => ()
+                }
             }
         }
     }

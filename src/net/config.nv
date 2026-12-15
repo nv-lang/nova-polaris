@@ -71,6 +71,8 @@ export type ServerPolicy value {
     /// How long to wait for already-accepted connections to drain after the
     /// accept loop stops. Zero means do not wait at all (hard stop).
     graceful_drain Duration
+    handshake_deadline    Duration
+    max_header_bytes      int
     header_deadline       Duration
     read_deadline         Duration
     idle_deadline         Duration
@@ -123,6 +125,8 @@ export fn ServerPolicy.new() -> ServerPolicy => {
     reject_with_503: true,
     max_requests_per_conn: 100,
     graceful_drain: 5.to_seconds(),
+    handshake_deadline: 5.to_seconds(),
+    max_header_bytes: 65536,
     header_deadline: 5.to_seconds(),
     read_deadline: 5.to_seconds(),
     idle_deadline: 60.to_seconds(),
@@ -248,3 +252,11 @@ export fn ServerPolicy mut @max_multipart_total_bytes(n int) -> @ {
 /// multipart_limits`, `server.nv`, for the full channel).
 #stable(since = "0.1")
 export fn ServerPolicy @multipart_limits() -> MultipartLimits => @multipart_limits
+
+/// TLS handshake budget after admission. Defaults to five seconds.
+export fn ServerPolicy @handshake_deadline() -> Duration => @handshake_deadline
+export fn ServerPolicy mut @handshake_deadline(d Duration) -> @ { @handshake_deadline = d }
+
+/// Request line and headers including the final CRLF pair. Defaults to 64 KiB.
+export fn ServerPolicy @max_header_bytes() -> int => @max_header_bytes
+export fn ServerPolicy mut @max_header_bytes(n int) -> @ { @max_header_bytes = n }

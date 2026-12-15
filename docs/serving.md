@@ -18,6 +18,7 @@ Source: [`src/net/serve.nv`](../src/net/serve.nv),
 - [Layers: `polaris.net` vs `polaris.serve`](#layers-polarisnet-vs-polarisserve)
 - [`ServerPolicy`](#serverpolicy)
 - [Running the accept loop](#running-the-accept-loop)
+- [HTTPS](#https)
 - [Streaming and SSE](#streaming-and-sse)
 - [Background tasks](#background-tasks)
 - [The `Log` effect](#the-log-effect)
@@ -59,6 +60,8 @@ Every accept-loop/connection knob lives on one fluent `value` record:
 | `max_inflight` | 16 | connections handled concurrently before admission rejects |
 | `reject_with_503` | `true` | an over-budget accept gets a real `503` (vs. a bare close) |
 | `max_requests_per_conn` | 100 | requests served on one keep-alive connection before forced `Connection: close` |
+| `handshake_deadline` | 5s | TLS handshake budget |
+| `max_header_bytes` | 65536 | request line and headers including the final CRLF, excess returns 431 |
 | `header_deadline` / `read_deadline` | 5s / 5s | slowloris mitigation — header block / body read, each its own window |
 | `idle_deadline` | 60s | how long an open keep-alive connection may sit idle |
 | `max_body_bytes` | 1 MiB | request body cap — exceeding it is `413`, never an unbounded buffer grow |
@@ -100,6 +103,51 @@ default, redirectable in tests — see below).
 
 See [`overview.md`](overview.md#minimal-server) for the minimal end-to-end
 `main()` this function's own doc-comment abbreviates.
+
+## HTTPS
+
+Call from a function with `Net Time Detach`. The server consumes a bound
+`TcpListener`. Supply a `tls.ServerConfig`, a `Router` and an optional
+`CancelToken` for shutdown.
+
+```nova
+import polaris.serve.{serve_router_tls}
+import polaris.net.{ServerPolicy}
+import std.time.duration
+
+mut policy = ServerPolicy.new()
+policy.max_inflight(32)
+policy.handshake_deadline(5.to_seconds())
+policy.max_header_bytes(65536)
+policy.max_body_bytes(33554432)
+policy.read_deadline(10.to_seconds())
+policy.idle_deadline(30.to_seconds())
+policy.max_requests_per_conn(100)
+serve_router_tls(listener, tls_cfg, app, policy, stop: Some(stop))
+```
+
+The runtime closes TCP when a pending read is cancelled. If a deadline
+expires inside `Net.read`, the server aborts TLS without further writes.
+A missing `close_notify` signals possible truncation. Only a fully framed
+HTTP message can be used after such a disconnect. A 408 response
+is not guaranteed. Partial requests never reach the handler.
+
+One absolute handshake deadline covers both reads and writes. It ends
+before HTTP. On normal close the server allows one second to flush
+`close_notify` and never retries after cancellation. A single owner writes
+the response and closes TLS. This budget does not limit response streaming.
+
+One slot covers the handshake through connection close. Overload closes
+TCP before TLS without a plaintext 503. Cancelling `stop` stops acceptance
+and allows `graceful_drain` for existing connections, as in `serve_router`.
+
+Offer only HTTP/1.1 via ALPN or leave the list empty. Requests are sequential.
+Set `max_requests_per_conn(1)` for one request per connection. The idle clock
+runs until the first byte, followed by separate header and body deadlines.
+The example bounds the decoded body at 32 MiB for Content-Length and chunked
+requests. The writer sends `StreamBody` responses incrementally. Raw TCP
+upgrade hooks are unavailable over TLS. The existing `serve_tls(addr,
+tls_cfg, app)` still handles one request per connection.
 
 ## Streaming and SSE
 
