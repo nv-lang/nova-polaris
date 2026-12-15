@@ -53,7 +53,7 @@
 module polaris.net
 
 import std.net.{TcpListener, TcpStream, NetError}
-import tls.{TlsStream, ServerConfig, TlsError}
+import tls.{TlsStream, ServerConfig}
 import std.io.{Write, IoError, write_all}
 import std.runtime.sync.{Semaphore, Permit, AtomicInt}
 import std.time.duration
@@ -669,17 +669,9 @@ fn serve_admitted(consume slot Permit, consume stream TcpStream, tls_cfg Option[
     }
 }
 
-// Keep the deadline scope strictly inside the permit lifetime and outside
-// the request loop. The TLS package owns TCP and native session cleanup.
-fn accept_tls_until(consume stream TcpStream, cfg ServerConfig, deadline Monotonic) Net Time Fail[TimeoutError] -> Result[TlsStream, TlsError] {
-    supervised(deadline: deadline) {
-        TlsStream.accept(stream, cfg)
-    }
-}
-
 fn serve_admitted_tls(consume stream TcpStream, cfg ServerConfig, handler fn([]u8) forbid Exclusive -> ServerResponse, policy ServerPolicy) Net Time {
     with Fail[TimeoutError] = |_e| { interrupt () } {
-        match accept_tls_until(stream, cfg, Monotonic.now() + policy.handshake_deadline()) {
+        match TlsStream.accept_until(stream, cfg, Monotonic.now() + policy.handshake_deadline()) {
             Ok(consume secured) => drive_tls(secured, handler, policy)
             Err(_) => ()
         }
