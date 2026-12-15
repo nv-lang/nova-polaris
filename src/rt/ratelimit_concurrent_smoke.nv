@@ -54,7 +54,7 @@ test "ratelimit(): CONCURRENCY connections at once against ONE shared bucket tab
         // `ratelimit()` middleware closure captures internally, so this
         // does not weaken the concurrency the test proves.
         ro routes = limited_routes()
-        with Fail[TimeoutError] = |_e| {} {
+        with Fail[TimeoutError] = |_e| interrupt () {
             // ONE level of spawn nesting — every client is a DIRECT sibling
             // of the server spawn under this SAME `supervised` block (the
             // proven shape every other rt-smoke multi-client test in this

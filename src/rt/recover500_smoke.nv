@@ -76,7 +76,7 @@ test "servernet: recover-500 — handler panic -> 500, connection stays alive fo
         ro (log_ok_tx, log_ok_rx) = Channel[bool].new(1)
         ro router = recover_routes()
 
-        with Fail[TimeoutError] = |_e| {} {
+        with Fail[TimeoutError] = |_e| interrupt () {
             supervised(timeout: 5.to_seconds()) {
                 spawn consume lst {
                     match lst.accept() {

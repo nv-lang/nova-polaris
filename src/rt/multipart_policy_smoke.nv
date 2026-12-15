@@ -52,7 +52,7 @@ test "serve_router(): multipart part over ServerPolicy.max_multipart_part_size -
     with Net = real_net() {
         ro (port_tx, port_rx) = Channel[u16].new(1)
         ro (got_tx, got_rx) = Channel[[]u8].new(1)
-        with Fail[TimeoutError] = |_e| {} {
+        with Fail[TimeoutError] = |_e| interrupt () {
             supervised(timeout: 3.to_seconds()) {
                 spawn {
                     consume lst = match TcpListener.bind(SocketAddr.loopback(0)) {
@@ -91,7 +91,7 @@ test "serve_router(): multipart part within the SAME reduced ServerPolicy.max_mu
     with Net = real_net() {
         ro (port_tx, port_rx) = Channel[u16].new(1)
         ro (got_tx, got_rx) = Channel[[]u8].new(1)
-        with Fail[TimeoutError] = |_e| {} {
+        with Fail[TimeoutError] = |_e| interrupt () {
             supervised(timeout: 3.to_seconds()) {
                 spawn {
                     consume lst = match TcpListener.bind(SocketAddr.loopback(0)) {

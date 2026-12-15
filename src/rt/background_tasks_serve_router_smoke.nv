@@ -39,7 +39,7 @@ test "[M-serve-router-background-tasks-not-drained]: serve_router() drains Backg
         ro (port_tx, port_rx) = Channel[u16].new(1)
         ro (got_tx, got_rx) = Channel[[]u8].new(1)
         ro (ran_tx, ran_rx) = Channel[bool].new(1)
-        with Fail[TimeoutError] = |_e| {} {
+        with Fail[TimeoutError] = |_e| interrupt () {
             supervised(timeout: 10.to_seconds()) {
                 spawn {
                     consume lst = match TcpListener.bind(SocketAddr.loopback(0)) {

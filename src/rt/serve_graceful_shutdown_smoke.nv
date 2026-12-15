@@ -34,7 +34,7 @@ test "serve(): a cancelled stop token ends the accept loop and serve() returns" 
     with Net = real_net() {
         ro (done_tx, done_rx) = Channel[bool].new(1)
         ro tok = CancelToken.new()
-        with Fail[TimeoutError] = |_e| () {
+        with Fail[TimeoutError] = |_e| interrupt () {
             supervised(timeout: 15.to_seconds()) {
                 spawn {
                     consume lst = match TcpListener.bind(SocketAddr.loopback(0)) {

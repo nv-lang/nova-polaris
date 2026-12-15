@@ -47,7 +47,7 @@ test "serve_router(): keep-alive — two requests over one connection, honest cl
         ro (port_tx, port_rx) = Channel[u16].new(1)
         ro (r1_tx, r1_rx) = Channel[[]u8].new(1)
         ro (r2_tx, r2_rx) = Channel[[]u8].new(1)
-        with Fail[TimeoutError] = |_e| {} {
+        with Fail[TimeoutError] = |_e| interrupt () {
             supervised(timeout: 3.to_seconds()) {
                 spawn {
                     consume lst = match TcpListener.bind(SocketAddr.loopback(0)) {
@@ -99,7 +99,7 @@ test "serve_router(): declared Content-Length over the configured cap -> 413" {
     with Net = real_net() {
         ro (port_tx, port_rx) = Channel[u16].new(1)
         ro (got_tx, got_rx) = Channel[[]u8].new(1)
-        with Fail[TimeoutError] = |_e| {} {
+        with Fail[TimeoutError] = |_e| interrupt () {
             supervised(timeout: 3.to_seconds()) {
                 spawn {
                     consume lst = match TcpListener.bind(SocketAddr.loopback(0)) {
@@ -142,7 +142,7 @@ test "serve_router(): chunked request body decodes and reaches the handler" {
     with Net = real_net() {
         ro (port_tx, port_rx) = Channel[u16].new(1)
         ro (got_tx, got_rx) = Channel[[]u8].new(1)
-        with Fail[TimeoutError] = |_e| {} {
+        with Fail[TimeoutError] = |_e| interrupt () {
             supervised(timeout: 3.to_seconds()) {
                 spawn {
                     consume lst = match TcpListener.bind(SocketAddr.loopback(0)) {
@@ -200,7 +200,7 @@ test "serve_router(): over max_inflight -> 503, first connection still served" {
         ro (a_ready_tx, a_ready_rx) = Channel[bool].new(1)
         ro (b_got_tx, b_got_rx) = Channel[[]u8].new(1)
         ro policy = ServerPolicy.new().max_inflight(1).idle_deadline(5.to_seconds())
-        with Fail[TimeoutError] = |_e| {} {
+        with Fail[TimeoutError] = |_e| interrupt () {
             supervised(timeout: 3.to_seconds()) {
                 spawn {
                     consume lst = match TcpListener.bind(SocketAddr.loopback(0)) {
@@ -274,7 +274,7 @@ test "serve_router(): first admission reject logs immediately via Log" {
         mut sink = SharedLines.new()
         ro policy = ServerPolicy.new().max_inflight(1)
         with Log = capture_log_shared(sink) {
-            with Fail[TimeoutError] = |_e| {} {
+            with Fail[TimeoutError] = |_e| interrupt () {
                 supervised(timeout: 3.to_seconds()) {
                     spawn {
                         consume lst = match TcpListener.bind(SocketAddr.loopback(0)) {
