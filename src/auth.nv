@@ -304,7 +304,7 @@ fn jwt_verify_only(auth JwtAuth, req ServerRequest) Time -> Result[(), HttpError
 #stable(since = "0.1")
 export fn require_jwt(auth JwtAuth) Time -> Middleware {
     ro a = auth
-    middleware(fn(req ServerRequest, next Handler) -> ServerResponse => jwt_guard_apply(a, next, req))
+    middleware(fn(req ServerRequest, next Handler) Time -> ServerResponse => jwt_guard_apply(a, next, req))
 }
 
 // ── CookieJar (axum-extra shape) + Set-Cookie response helper ─────────────
@@ -600,6 +600,6 @@ export fn session(cfg SessionConfig) Random -> Middleware {
     ro sec = cfg.secure
     ro honly = cfg.http_only
     ro ssite = cfg.same_site
-    middleware(fn(mut req ServerRequest, next Handler) -> ServerResponse =>
+    middleware(fn(mut req ServerRequest, next Handler) Random -> ServerResponse =>
         session_apply(cookie_name, ttl_s, sec, honly, ssite, next, req))
 }
