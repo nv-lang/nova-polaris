@@ -109,12 +109,13 @@ end-to-end `main()`, который сокращённо описывает doc-
 
 ## HTTPS
 
-При сборке на Oracle 0.1.17 добавьте эту строку в раздел `[dependencies]`
-файла `nova.toml` приложения даже для обычного HTTP-сервера. Прямая
-зависимость нужна для линковки нативных функций TLS, которые использует Polaris.
+При сборке на Oracle 0.1.17 добавьте эти строки в раздел `[dependencies]`
+файла `nova.toml` приложения даже для обычного HTTP-сервера. Прямые
+зависимости нужны для линковки нативных функций TLS и сжатия.
 
 ```toml
 tls = { git = "https://github.com/nv-lang/nova-tls", version = ">=0.3.3, <0.4.0" }
+compress = { git = "https://github.com/nv-lang/nova-compress", version = "0.2" }
 ```
 
 Вызов из функции с эффектами `Net Time Detach` передаёт серверу уже

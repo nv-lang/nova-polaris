@@ -8,3 +8,4 @@ description = "WebSocket upgrade + echo loop"
 [dependencies]
 polaris = { path = "../.." }
 tls = { git = "https://github.com/nv-lang/nova-tls", version = ">=0.3.3, <0.4.0" }
+compress = { git = "https://github.com/nv-lang/nova-compress", version = "0.2" }

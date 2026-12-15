@@ -11,8 +11,8 @@
 - A cancelled transport write now stops a governed response after confirmed
   progress only: TLS plaintext may already be consumed before a failed flush.
 - Requires `tls >= 0.3.3` for `TlsStream.accept_until`. `http` and `compress`
-  pins are unchanged. On Oracle 0.1.17, declare TLS directly in the application
-  manifest for native linking, including HTTP-only servers. See docs/serving.md.
+  pins are unchanged. On Oracle 0.1.17, declare both TLS and compress
+  directly in the application manifest for native linking, including HTTP-only servers. See docs/serving.md.
 
 ## 0.2.12
 
