@@ -116,6 +116,7 @@ fn read_header_phase[S Read](mut s S, policy ServerPolicy) Net Time -> HeaderPha
 // ── Body phase: identity (Content-Length) or chunked, size-capped ────────
 
 type BodyPhase enum
+    | TransportError
     | Body([]u8)
     | TooLarge
     | TimedOut
@@ -137,7 +138,7 @@ fn read_body_identity[S Read](mut s S, need int, mut already []u8, deadline Mono
                 else { acc.append(chunk); reading = acc.len() < need }
             }
             TimedOut => { reading = false; timed_out = true }
-            Errored  => { reading = false; broken = true }
+            Errored  => return BodyPhase.TransportError
         }
     }
     if timed_out { BodyPhase.TimedOut }
@@ -203,7 +204,7 @@ fn read_body_chunked[S Read](mut s S, mut already []u8, policy ServerPolicy, dea
                 buf.append(chunk)
             }
             TimedOut => return BodyPhase.TimedOut
-            Errored => return BodyPhase.Malformed
+            Errored => return BodyPhase.TransportError
         }
     }
     BodyPhase.Malformed
@@ -455,12 +456,12 @@ fn timeout_response(reply bool) -> GovernedRead {
     else { GovernedRead.ConnectionDone }
 }
 
-fn read_governed[S Read + Write](mut s S, policy ServerPolicy, served_count int, reply_on_timeout bool) Net Time -> GovernedRead {
+fn read_governed[S Read + Write](mut s S, policy ServerPolicy, served_count int, reply_on_read_failure bool) Net Time -> GovernedRead {
     match read_header_phase(s, policy) {
         HeaderTooLarge => GovernedRead.EarlyResponse(ServerResponse.text(431, "431 request header fields too large"))
         IdleTimeout => GovernedRead.ConnectionDone
         Broken      => GovernedRead.ConnectionDone
-        HeaderTimeout => timeout_response(reply_on_timeout)
+        HeaderTimeout => timeout_response(reply_on_read_failure)
         Complete(acc, header_end) => {
             ro http10 = is_http10(acc, header_end)
             ro conn_hdr = connection_header_value(acc, header_end)
@@ -500,7 +501,8 @@ fn read_governed[S Read + Write](mut s S, policy ServerPolicy, served_count int,
                         GovernedRead.Ready(raw, keep_alive)
                     }
                     TooLarge => GovernedRead.EarlyResponse(ServerResponse.text(413, "413 payload too large"))
-                    TimedOut => timeout_response(reply_on_timeout)
+                    TimedOut => timeout_response(reply_on_read_failure)
+                    TransportError => if reply_on_read_failure { GovernedRead.EarlyResponse(ServerResponse.text(400, "400 bad request")) } else { GovernedRead.ConnectionDone }
                     Malformed => GovernedRead.EarlyResponse(ServerResponse.text(400, "400 bad request"))
                 }
             }

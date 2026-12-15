@@ -47,7 +47,7 @@ fn exchange(mut client TlsStream, request str, marker str) Net -> str {
                     if (buf.to_str() ?? "").contains(marker) { reading = false }
                 }
             }
-            Err(_) => { reading = false }
+            Err(e) => panic("TLS response truncated: ${e.to_str()}")
         }
     }
     buf.to_str() ?? ""
@@ -174,6 +174,59 @@ test "HTTPS: one slot covers handshake, failure, timeout, idle and one-request c
                 ro final_reply = request_once(port, "POST /echo HTTP/1.1\r\nHost: local\r\nContent-Length: 4\r\n\r\nlast")
                 assert(hits.load() == 1)
                 assert(final_reply.contains("connection: close") && final_reply.contains("last"))
+            }
+        }
+    }
+}
+
+test "HTTPS: truncated frames never dispatch and handshake deadline ends before HTTP" {
+    with Net = real_net() {
+        ro (tx, rx) = Channel[u16].new(1)
+        ro stop = CancelToken.new()
+        ro hits = AtomicIntCell.new(0)
+        supervised {
+            spawn {
+                consume listener = TcpListener.bind(SocketAddr.loopback(0))!!
+                tx.send(listener.local_port())
+                mut policy = ServerPolicy.new()
+                policy.max_inflight(1)
+                policy.max_requests_per_conn(100)
+                policy.handshake_deadline(400.to_millis())
+                policy.idle_deadline(1000.to_millis())
+                policy.read_deadline(300.to_millis())
+                serve_router_tls(listener, config(), routes(hits), policy, stop: Some(stop))
+            }
+            spawn {
+                defer { stop.cancel("client finished") }
+                ro port = (rx.recv() ?? 0 as u16) as int
+                consume short = connect_tls(port)
+                short.write_all("POST /echo HTTP/1.1\r\nHost: local\r\nContent-Length: 128\r\n\r\naGET /stream HTTP/1.1\r\nHost: local\r\n\r\n".bytes())!!
+                short.abort()
+                80.to_millis().sleep()
+                consume chunks = connect_tls(port)
+                chunks.write_all("POST /echo HTTP/1.1\r\nHost: local\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\n".bytes())!!
+                chunks.abort()
+                80.to_millis().sleep()
+                expect_deadline(port, "POST /echo HTTP/1.1\r\nHost: local\r\nTransfer-Encoding: chunked\r\n\r\n1\r\na\r\n", 200)
+                80.to_millis().sleep()
+                assert(hits.load() == 0)
+                consume client = connect_tls(port)
+                550.to_millis().sleep()
+                ro reply = exchange(client, "POST /echo HTTP/1.1\r\nHost: local\r\nContent-Length: 4\r\n\r\ndone", "\r\n\r\ndone")
+                assert(reply.contains("HTTP/1.1 200") && (reply.contains("content-length: 4") || reply.contains("Content-Length: 4")) && reply.contains("\r\n\r\ndone"))
+                assert(hits.load() == 1)
+                ro started = Monotonic.now()
+                match client.read_bytes(4096) {
+                    Ok(_) => panic("expected idle abort after complete message")
+                    Err(e) => match e {
+                        PeerMisbehaved(reason) => assert(reason.contains("without close_notify"))
+                        Net(ConnectionReset) => ()
+                        _ => panic("unexpected idle failure: ${e.to_str()}")
+                    }
+                }
+                client.abort()
+                ro elapsed = (Monotonic.now() - started).nanos()
+                assert(elapsed >= 700000000 && elapsed < 3000000000)
             }
         }
     }

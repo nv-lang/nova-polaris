@@ -128,8 +128,14 @@ serve_router_tls(listener, tls_cfg, app, policy, stop: Some(stop))
 
 The runtime closes TCP when a pending read is cancelled. If a deadline
 expires inside `Net.read`, the server aborts TLS without further writes.
-The client may see EOF without `close_notify` or a reset. A 408 response
+A missing `close_notify` signals possible truncation. Only a fully framed
+HTTP message can be used after such a disconnect. A 408 response
 is not guaranteed. Partial requests never reach the handler.
+
+One absolute handshake deadline covers both reads and writes. It ends
+before HTTP. On normal close the server allows one second to flush
+`close_notify` and never retries after cancellation. A single owner writes
+the response and closes TLS. This budget does not limit response streaming.
 
 One slot covers the handshake through connection close. Overload closes
 TCP before TLS without a plaintext 503. Cancelling `stop` stops acceptance

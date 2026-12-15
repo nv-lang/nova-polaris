@@ -714,5 +714,13 @@ fn drive_tls(consume secured TlsStream, handler fn([]u8) forbid Exclusive -> Ser
             ConnectionDone => { aborted = true; running = false }
         }
     }
-    if aborted { stream.abort() } else { stream.close() }
+    if aborted { stream.abort() } else { finish_tls(stream, Monotonic.now() + 1.to_seconds()) }
+}
+
+// close owns the stream through the alert flush, including timeout unwind.
+// No second write or abort is legal after transferring ownership.
+fn finish_tls(consume stream TlsStream, deadline Monotonic) Net Time {
+    with Fail[TimeoutError] = |_e| { interrupt () } {
+        supervised(deadline: deadline) { stream.close() }
+    }
 }
