@@ -158,6 +158,61 @@ requests. The writer sends `StreamBody` responses incrementally. Raw TCP
 upgrade hooks are unavailable over TLS. The existing `serve_tls(addr,
 tls_cfg, app)` still handles one request per connection.
 
+### Rotating the certificate and key
+
+Use `serve_router_tls_with_config` to update credentials without rebinding the
+listener. Each connection calls `current` once after admission and before its
+handshake. Rejected connections skip the call. Existing sessions keep their
+configuration, including later requests on a keep-alive connection.
+
+Prepare `ro current = current_pair(pairs)` before starting the server fibers.
+Two listeners can share the same source. Give each listener a separate
+`CancelToken` because a token binds to only one live scope. Each listener
+has its own admission limit.
+
+The provider runs in the connection fiber. Keep I/O out of it. Validate the
+new pair in the application before calling `pairs.install(cert, key)` on a
+mutable source. On failure, keep the previous pair. This example copies both
+buffers under one lock and releases the lock before the handshake.
+
+```nova
+import std.net.{TcpListener}
+import std.runtime.sync.{Mutex}
+import tls.{ServerConfig}
+import polaris.{Router}
+import polaris.net.{ServerPolicy}
+import polaris.serve.{serve_router_tls_with_config}
+
+#share
+type PairSource priv {
+    ro lock Mutex
+    #guarded_by(lock) mut cert []u8
+    #guarded_by(lock) mut key []u8
+}
+
+fn PairSource.new(cert []u8, key []u8) -> PairSource => {
+    lock: Mutex.new(), cert: cert.clone(), key: key.clone()
+}
+
+fn PairSource mut @install(cert []u8, key []u8) {
+    consume g = @lock.lock()
+    @cert = cert.clone()
+    @key = key.clone()
+}
+
+fn PairSource @get() -> ServerConfig {
+    consume g = @lock.lock()
+    ServerConfig.new(@cert.clone(), @key.clone())
+}
+
+fn current_pair(view PairSource) -> fn() forbid Exclusive -> ServerConfig => || view.get()
+
+fn start(consume listener TcpListener, current fn() forbid Exclusive -> ServerConfig,
+         stop CancelToken, app Router, policy ServerPolicy) Net Time Detach {
+    serve_router_tls_with_config(listener, current, app, policy, stop: Some(stop))
+}
+```
+
 ## Streaming and SSE
 
 ```nova

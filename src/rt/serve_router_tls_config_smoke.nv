@@ -1,0 +1,234 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+module rt.serve_router_tls_config_smoke
+
+import std.runtime.sync.{Mutex, AtomicIntCell}
+import std.net.{TcpListener, TcpStream, SocketAddr, real_net}
+import tls.{TlsStream, ServerConfig, ClientConfig, VerificationMode}
+import polaris.{Router, ServerRequest, ServerResponse}
+import polaris.net.{ServerPolicy}
+import polaris.serve.{serve_router_tls_with_config}
+
+fn cert() -> []u8 => embed("../net/testdata/localhost_cert.pem")
+fn key() -> []u8 => embed("../net/testdata/localhost_key.pem")
+
+// The application's rotatable pair: the CURRENT certificate and key as
+// replaceable bytes under one Mutex, plus the number of snapshots handed out.
+// A `#share` value, so a closure over it carries no `Exclusive` marker.
+#share
+type PairSource priv {
+    ro lock Mutex
+    #guarded_by(lock) mut cert []u8
+    #guarded_by(lock) mut key []u8
+    ro calls AtomicIntCell
+}
+
+fn PairSource.new(cert []u8, key []u8) -> PairSource => {
+    lock: Mutex.new(),
+    cert: cert.clone(),
+    key: key.clone(),
+    calls: AtomicIntCell.new(0)
+}
+
+/// Replace the pair. Clones in: the writer keeps owning what it passed.
+fn PairSource mut @install(cert []u8, key []u8) -> () {
+    consume g = @lock.lock()
+    @cert = cert.clone()
+    @key = key.clone()
+}
+
+/// One snapshot, built under the lock from owned copies.
+fn PairSource @get() -> ServerConfig {
+    consume g = @lock.lock()
+    ro _ = @calls.fetch_add(1)
+    ServerConfig.new(@cert.clone(), @key.clone())
+}
+
+// A literal at the call site is refused on Oracle 0.1.17 and a bound method
+// value fails in codegen; a factory returning the closure does both.
+fn current_pair(view PairSource) -> fn() forbid Exclusive -> ServerConfig => || view.get()
+
+fn routes(hits AtomicIntCell) -> Router {
+    mut r = Router.new()
+    r.post("/echo", fn(req ServerRequest) -> ServerResponse {
+        hits.fetch_add(1)
+        ServerResponse.text(200, req.body_bytes().to_str() ?? "")
+    })!!
+    r
+}
+
+fn connect_tls(port int) Net -> TlsStream {
+    consume tcp = TcpStream.connect(SocketAddr.loopback(port))!!
+    ro cfg = ClientConfig.new("localhost").verification(VerificationMode.CustomRoots(cert()))
+    match TlsStream.connect(tcp, cfg) {
+        Ok(consume secured) => secured
+        Err(e) => panic("TLS client: ${e}")
+    }
+}
+
+fn exchange(mut client TlsStream, request str, marker str) Net -> str {
+    client.write_all(request.bytes())!!
+    mut buf = []u8.new()
+    mut reading = true
+    while reading {
+        match client.read_bytes(4096) {
+            Ok(b) => {
+                if b.len() == 0 { reading = false }
+                else {
+                    buf.append(b)
+                    if (buf.to_str() ?? "").contains(marker) { reading = false }
+                }
+            }
+            Err(e) => panic("TLS response truncated: ${e.to_str()}")
+        }
+    }
+    buf.to_str() ?? ""
+}
+
+// The server either closes TCP before TLS (overload) or drops the handshake
+// (a pair it cannot use). Both leave the client without a session.
+fn expect_no_session(port int, why str) Net -> () {
+    consume tcp = TcpStream.connect(SocketAddr.loopback(port))!!
+    ro cfg = ClientConfig.new("localhost").verification(VerificationMode.CustomRoots(cert()))
+    match TlsStream.connect(tcp, cfg) {
+        Ok(consume secured) => {
+            secured.abort()
+            panic("expected no TLS session: ${why}")
+        }
+        Err(_) => ()
+    }
+}
+
+fn echo(body str) -> str => "POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: ${body.byte_len().to_str()}\r\n\r\n${body}"
+
+fn policy_with(slots int) -> ServerPolicy {
+    mut policy = ServerPolicy.new()
+    policy.max_inflight(slots)
+    policy.max_requests_per_conn(100)
+    policy.handshake_deadline(1000.to_millis())
+    policy.header_deadline(2000.to_millis())
+    policy.read_deadline(2000.to_millis())
+    policy.idle_deadline(5000.to_millis())
+    policy.graceful_drain(500.to_millis())
+    policy
+}
+
+test "HTTPS config provider: two listeners rotate one source; an old keep-alive keeps its pair" {
+    with Net = real_net() {
+        ro (tx_a, rx_a) = Channel[u16].new(1)
+        ro (tx_b, rx_b) = Channel[u16].new(1)
+        // One token per listener: a token binds to one live scope.
+        ro stop_a = CancelToken.new()
+        ro stop_b = CancelToken.new()
+        ro hits = AtomicIntCell.new(0)
+        // One source for both listeners.
+        mut pairs = PairSource.new(cert(), key())
+        ro current = current_pair(pairs)
+        supervised {
+            spawn {
+                consume listener = TcpListener.bind(SocketAddr.loopback(0))!!
+                tx_a.send(listener.local_port())
+                serve_router_tls_with_config(listener, current, routes(hits), policy_with(8), stop: Some(stop_a))
+            }
+            spawn {
+                consume listener = TcpListener.bind(SocketAddr.loopback(0))!!
+                tx_b.send(listener.local_port())
+                serve_router_tls_with_config(listener, current, routes(hits), policy_with(8), stop: Some(stop_b))
+            }
+            {
+                defer { stop_b.cancel("relay done") }
+                defer { stop_a.cancel("direct done") }
+                ro port_a = (rx_a.recv() ?? 0 as u16) as int
+                ro port_b = (rx_b.recv() ?? 0 as u16) as int
+                // Both listeners hand out the first pair from the one source.
+                consume first = connect_tls(port_a)
+                ro one = exchange(first, echo("one"), "\r\n\r\none")
+                consume second = connect_tls(port_b)
+                ro two = exchange(second, echo("two"), "\r\n\r\ntwo")
+                assert(one.contains("HTTP/1.1 200") && two.contains("HTTP/1.1 200"))
+                consume old = connect_tls(port_a)
+                ro before = exchange(old, echo("before"), "\r\n\r\nbefore")
+                assert(before.contains("HTTP/1.1 200"))
+                assert(pairs.calls.load() == 3)
+                assert(hits.load() == 3)
+
+                // Rotate to a pair the server cannot use. Only NEW connections
+                // read it; each one still takes exactly one snapshot.
+                pairs.install(cert(), "not a private key".bytes())
+                150.to_millis().sleep()
+                expect_no_session(port_a, "rotated pair on listener A")
+                expect_no_session(port_b, "rotated pair on listener B")
+                assert(pairs.calls.load() == 5)
+                assert(hits.load() == 3)
+
+                // The sessions established before the rotation are untouched.
+                ro after = exchange(old, echo("after"), "\r\n\r\nafter")
+                assert(after.contains("HTTP/1.1 200") && after.ends_with("after"))
+                ro one_more = exchange(first, echo("first-alive"), "\r\n\r\nfirst-alive")
+                ro two_more = exchange(second, echo("second-alive"), "\r\n\r\nsecond-alive")
+                assert(one_more.contains("HTTP/1.1 200") && two_more.contains("HTTP/1.1 200"))
+                assert(pairs.calls.load() == 5)
+                assert(hits.load() == 6)
+
+                old.abort()
+                first.abort()
+                second.abort()
+            }
+        }
+    }
+}
+
+test "HTTPS config provider: overload never calls it, a freed slot is reused and stop closes the listener" {
+    with Net = real_net() {
+        ro (tx, rx) = Channel[u16].new(1)
+        ro (done, stopped) = Channel[int].new(1)
+        ro stop = CancelToken.new()
+        ro hits = AtomicIntCell.new(0)
+        ro pairs = PairSource.new(cert(), key())
+        ro current = current_pair(pairs)
+        supervised {
+            spawn {
+                consume listener = TcpListener.bind(SocketAddr.loopback(0))!!
+                tx.send(listener.local_port())
+                serve_router_tls_with_config(listener, current, routes(hits), policy_with(1), stop: Some(stop))
+            }
+            spawn {
+                defer { stop.cancel("client finished") }
+                ro port = (rx.recv() ?? 0 as u16) as int
+                // The only slot is held by an idle keep-alive connection.
+                consume holder = connect_tls(port)
+                ro held = exchange(holder, echo("held"), "\r\n\r\nheld")
+                assert(held.contains("HTTP/1.1 200"))
+                assert(pairs.calls.load() == 1)
+                80.to_millis().sleep()
+                expect_no_session(port, "overload")
+                expect_no_session(port, "overload again")
+                assert(pairs.calls.load() == 1)
+                assert(hits.load() == 1)
+
+                // Releasing the holder frees the slot: the next connection is
+                // admitted and reads exactly one snapshot.
+                holder.abort()
+                200.to_millis().sleep()
+                consume next = connect_tls(port)
+                ro reused = exchange(next, echo("reused"), "\r\n\r\nreused")
+                assert(reused.contains("HTTP/1.1 200"))
+                assert(pairs.calls.load() == 2)
+                assert(hits.load() == 2)
+
+                next.abort()
+                done.send(port)
+            }
+        }
+        // Check the listening socket after the accept loop has joined.
+        ro port = stopped.recv() ?? 0
+        assert(port > 0)
+        match TcpStream.connect(SocketAddr.loopback(port)) {
+            Ok(consume unexpected) => {
+                unexpected.close()
+                panic("listener still accepts after stop")
+            }
+            Err(_) => ()
+        }
+        assert(pairs.calls.load() == 2)
+    }
+}

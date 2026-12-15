@@ -164,6 +164,62 @@ serve_router_tls(listener, tls_cfg, app, policy, stop: Some(stop))
 недоступна. Прежняя `serve_tls(addr, tls_cfg, app)` сохраняет режим
 одного запроса на соединение.
 
+### Ротация сертификата и ключа
+
+Функция `serve_router_tls_with_config` позволяет заменить пару без повторной
+привязки сокета. Сервер вызывает `current` один раз после допуска соединения
+и до рукопожатия. При перегрузке отклонённое соединение не вызывает поставщика.
+Действующие сессии сохраняют настройки, в том числе для последующих запросов
+по тому же соединению.
+
+Подготовьте `ro current = current_pair(pairs)` до запуска серверных файберов.
+Два слушателя могут читать общий источник. Каждому нужен свой `CancelToken`,
+поскольку токен привязывается только к одной активной области. Лимит соединений
+у каждого слушателя свой.
+
+Поставщик работает в файбере соединения. Вынесите ввод-вывод за его пределы.
+До вызова `pairs.install(cert, key)` у изменяемого источника проверьте новую
+пару в приложении. Если проверка не прошла, сохраните прежнюю пару. В примере
+оба буфера копируются под одной блокировкой, которая снимается до рукопожатия.
+
+```nova
+import std.net.{TcpListener}
+import std.runtime.sync.{Mutex}
+import tls.{ServerConfig}
+import polaris.{Router}
+import polaris.net.{ServerPolicy}
+import polaris.serve.{serve_router_tls_with_config}
+
+#share
+type PairSource priv {
+    ro lock Mutex
+    #guarded_by(lock) mut cert []u8
+    #guarded_by(lock) mut key []u8
+}
+
+fn PairSource.new(cert []u8, key []u8) -> PairSource => {
+    lock: Mutex.new(), cert: cert.clone(), key: key.clone()
+}
+
+fn PairSource mut @install(cert []u8, key []u8) {
+    consume g = @lock.lock()
+    @cert = cert.clone()
+    @key = key.clone()
+}
+
+fn PairSource @get() -> ServerConfig {
+    consume g = @lock.lock()
+    ServerConfig.new(@cert.clone(), @key.clone())
+}
+
+fn current_pair(view PairSource) -> fn() forbid Exclusive -> ServerConfig => || view.get()
+
+fn start(consume listener TcpListener, current fn() forbid Exclusive -> ServerConfig,
+         stop CancelToken, app Router, policy ServerPolicy) Net Time Detach {
+    serve_router_tls_with_config(listener, current, app, policy, stop: Some(stop))
+}
+```
+
 ## Streaming и SSE
 
 ```nova
