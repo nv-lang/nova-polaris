@@ -716,6 +716,39 @@ fn serve_admitted_tls(consume stream TcpStream, cfg ServerConfig, handler fn([]u
     }
 }
 
+fn tls_send(mut stream TlsStream, data []u8, policy ServerPolicy) Net Time -> bool {
+    match policy.write_idle_timeout() {
+        None => match write_wire(stream, data) {
+            Ok(_) => true
+            Err(_) => false
+        }
+        Some(idle) => with Fail[TimeoutError] = |_e| { interrupt false } {
+            match stream.write_all_idle(data, idle) {
+                Ok(_) => true
+                Err(_) => false
+            }
+        }
+    }
+}
+
+fn tls_response(mut stream TlsStream, resp ServerResponse, policy ServerPolicy) Net Time -> bool {
+    if !resp.is_streaming() { return tls_send(stream, serialize_response(resp), policy) }
+    if !tls_send(stream, serialize_response_head(resp), policy) { return false }
+    match resp.take_stream() {
+        None => true
+        Some(mut producer) => {
+            loop {
+                match producer.next_chunk() {
+                    Some(chunk) => {
+                        if !tls_send(stream, encode_chunk(chunk), policy) { return false }
+                    }
+                    None => return tls_send(stream, encode_chunk_end(), policy)
+                }
+            }
+        }
+    }
+}
+
 fn drive_tls(consume secured TlsStream, handler fn([]u8) forbid Exclusive -> ServerResponse, policy ServerPolicy) Net Time {
     consume stream = secured
     mut served = 0
@@ -724,7 +757,7 @@ fn drive_tls(consume secured TlsStream, handler fn([]u8) forbid Exclusive -> Ser
     while running {
         // A cancelled Net.read closes the TCP handle. Never send a response
         // or a TLS alert through that handle, even for an HTTP 408 outcome.
-        match read_governed(stream, policy, served, false) {
+        match read_governed(stream, policy, served, false, policy.write_idle_timeout()) {
             Ready(raw, keep_alive) => {
                 served += 1
                 mut resp = handler(raw)
@@ -736,17 +769,12 @@ fn drive_tls(consume secured TlsStream, handler fn([]u8) forbid Exclusive -> Ser
                     running = keep_alive
                 }
                 resp.header("Connection", if running { "keep-alive" } else { "close" })
-                match write_response_keepalive(stream, resp) {
-                    Ok(_) => run_background(bg)
-                    Err(_) => { aborted = true; running = false }
-                }
+                if tls_response(stream, resp, policy) { run_background(bg) }
+                else { aborted = true; running = false }
             }
             EarlyResponse(mut resp) => {
                 resp.header("Connection", "close")
-                match write_response_keepalive(stream, resp) {
-                    Ok(_) => ()
-                    Err(_) => { aborted = true }
-                }
+                if !tls_response(stream, resp, policy) { aborted = true }
                 running = false
             }
             ConnectionDone => { aborted = true; running = false }

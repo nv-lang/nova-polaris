@@ -28,7 +28,7 @@ import std.time.duration
 
 import std.net.{TcpListener, TcpStream, SocketAddr, real_net, NetError}
 import tls.{TlsStream, TlsError, ServerConfig, ClientConfig, VerificationMode}
-import polaris.{ServerResponse, StatusCode}
+import polaris.{ServerResponse, StatusCode, HeaderMap, StreamBody}
 
 fn fixture_cert() -> []u8 => embed("testdata/localhost_cert.pem")
 fn fixture_key() -> []u8 => embed("testdata/localhost_key.pem")
@@ -135,6 +135,29 @@ test "cancel a stalled HTTPS handshake: release the permit and close TCP" {
 // Keep the peer open until close returns. Parking the alert write in a real
 // read makes the deadline the only way out, independent of OS buffer sizes.
 test "HTTPS: bounded close_notify attempts one write and releases its slot" {
+    stalled_tls_write(0)
+}
+
+test "HTTPS: stalled response aborts once and releases its slot" {
+    stalled_tls_write(1)
+}
+
+test "HTTPS: stalled 100 Continue aborts before reading the body" {
+    stalled_tls_write(2)
+}
+
+test "HTTPS: stalled streaming chunk and terminator both abort" {
+    stalled_tls_write(3)
+    stalled_tls_write(4)
+}
+
+fn one_chunk(_raw []u8) -> ServerResponse {
+    ro chunks [][]u8 = ["hello".bytes()]
+    ServerResponse.stream(200, HeaderMap.new(), StreamBody.from_chunks(chunks))
+}
+
+// Modes 0..4 stall the alert, fixed reply, interim reply, chunk and terminator.
+fn stalled_tls_write(mode int) Net Time {
     with Net = real_net() {
         ro (tx, rx) = Channel[u16].new(1)
         ro (release, wait) = Channel[int].new(1)
@@ -145,6 +168,7 @@ test "HTTPS: bounded close_notify attempts one write and releases its slot" {
                 consume tcp = listener.accept()!!
                 listener.close()
                 consume secured = must_tls(TlsStream.accept(tcp, ServerConfig.new(fixture_cert(), fixture_key())))
+                ro stall_at = if mode >= 3 { mode - 1 } else { 1 }
                 ro writes = AtomicIntCell.new(0)
                 ro closes = AtomicIntCell.new(0)
                 ro exits = AtomicIntCell.new(0)
@@ -160,8 +184,14 @@ test "HTTPS: bounded close_notify attempts one write and releases its slot" {
                                 }
                             } {
                                 with Net = effect Net {
-                                    write(transport TcpStream, _data []u8) -> Result[int, NetError] {
+                                    read(transport TcpStream, mut buf []u8) -> Result[int, NetError] {
+                                        with Net = real_net() { Net.read(transport, buf) }
+                                    }
+                                    write(transport TcpStream, data []u8) -> Result[int, NetError] {
                                         writes.fetch_add(1)
+                                        if writes.load() < stall_at {
+                                            return with Net = real_net() { Net.write(transport, data) }
+                                        }
                                         mut buf []u8 = []u8.new()
                                         buf.resize(1, 0 as u8)
                                         with Net = real_net() { Net.read(transport, buf) }
@@ -171,7 +201,17 @@ test "HTTPS: bounded close_notify attempts one write and releases its slot" {
                                         with Net = real_net() { Net.close_stream(transport) }
                                     }
                                 } {
-                                    finish_tls(secured, started + 120.to_millis())
+                                    if mode == 0 {
+                                        finish_tls(secured, started + 120.to_millis())
+                                    } else {
+                                        mut policy = ServerPolicy.new()
+                                        policy.write_idle_timeout(120.to_millis())
+                                        if mode >= 3 {
+                                            drive_tls(secured, one_chunk, policy)
+                                        } else {
+                                            drive_tls(secured, fixed_handler, policy)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -181,13 +221,29 @@ test "HTTPS: bounded close_notify attempts one write and releases its slot" {
                 release.send(1)
                 ro elapsed = (Monotonic.now() - started).nanos()
                 assert(elapsed >= 80000000 && elapsed < 2000000000)
-                assert(writes.load() == 1 && closes.load() == 1 && exits.load() == 1)
+                if mode == 0 {
+                    assert(writes.load() == 1 && closes.load() == 1 && exits.load() == 1)
+                } else {
+                    // Explicit abort consumes the stream. No automatic cleanup follows.
+                    assert(writes.load() == stall_at && closes.load() == 1 && exits.load() == 0)
+                }
                 assert(gate.available_permits() == 1)
             }
             spawn {
                 ro port = (rx.recv() ?? 0 as u16) as int
                 consume tcp = TcpStream.connect(SocketAddr.loopback(port))!!
                 consume peer = must_tls(TlsStream.connect(tcp, ClientConfig.new("localhost").verification(VerificationMode.CustomRoots(fixture_cert()))))
+                if mode != 0 {
+                    ro req = if mode != 2 {
+                        "GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
+                    } else {
+                        "POST / HTTP/1.1\r\nHost: localhost\r\nExpect: 100-continue\r\nContent-Length: 1\r\n\r\n"
+                    }
+                    match peer.write_all(req.bytes()) {
+                        Ok(_) => ()
+                        Err(_) => panic("request failed")
+                    }
+                }
                 ro _ = wait.recv()
                 peer.abort()
             }

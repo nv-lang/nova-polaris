@@ -61,6 +61,14 @@ fn request_once(port int, request str) Net -> str {
 }
 
 test "HTTPS: identity then chunked, streamed response, caps and token stop" {
+    exercise_tls_responses(false)
+}
+
+test "HTTPS: fixed and streaming responses with write idle enabled" {
+    exercise_tls_responses(true)
+}
+
+fn exercise_tls_responses(timed bool) Net Time Detach {
     with Net = real_net() {
         ro (tx, rx) = Channel[u16].new(1)
         ro stop = CancelToken.new()
@@ -70,6 +78,7 @@ test "HTTPS: identity then chunked, streamed response, caps and token stop" {
                 consume listener = TcpListener.bind(SocketAddr.loopback(0))!!
                 tx.send(listener.local_port())
                 mut policy = ServerPolicy.new()
+                if timed { policy.write_idle_timeout(2.to_seconds()) }
                 policy.max_inflight(32)
                 policy.max_requests_per_conn(100)
                 policy.max_body_bytes(33554432)

@@ -61,6 +61,7 @@ Every accept-loop/connection knob lives on one fluent `value` record:
 | `reject_with_503` | `true` | an over-budget accept gets a real `503` (vs. a bare close) |
 | `max_requests_per_conn` | 100 | requests served on one keep-alive connection before forced `Connection: close` |
 | `handshake_deadline` | 5s | TLS handshake budget |
+| `write_idle_timeout` | disabled | Maximum wait per TLS socket write |
 | `max_header_bytes` | 65536 | request line and headers including the final CRLF, excess returns 431 |
 | `header_deadline` / `read_deadline` | 5s / 5s | slowloris mitigation — header block / body read, each its own window |
 | `idle_deadline` | 60s | how long an open keep-alive connection may sit idle |
@@ -157,6 +158,14 @@ The example bounds the decoded body at 32 MiB for Content-Length and chunked
 requests. The writer sends `StreamBody` responses incrementally. Raw TCP
 upgrade hooks are unavailable over TLS. The existing `serve_tls(addr,
 tls_cfg, app)` still handles one request per connection.
+
+Set `policy.write_idle_timeout(5.to_seconds())` to bound each socket write
+during HTTPS responses. The server starts a new budget for the next piece
+after a successful write. The limit covers interim replies, headers, body
+chunks and the final chunk. It excludes time spent waiting for the producer.
+On expiry the server aborts the connection without retrying the write or
+sending a TLS alert. A nonpositive duration disables the limit. Plain HTTP
+is unchanged.
 
 ### Rotating the certificate and key
 

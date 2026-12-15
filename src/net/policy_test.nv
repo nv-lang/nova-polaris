@@ -165,3 +165,13 @@ test "TLS handshake and header budgets are independently configurable" {
     assert(policy.header_deadline().nanos() == 5000000000)
     assert(policy.max_header_bytes() == 8192)
 }
+
+test "TLS write idle is optional and independent of read idle" {
+    mut policy = ServerPolicy.new()
+    assert(policy.write_idle_timeout().is_none())
+    policy.write_idle_timeout(2.to_seconds())
+    assert((policy.write_idle_timeout() ?? 0.to_seconds()).nanos() == 2000000000)
+    assert(policy.idle_deadline().nanos() == 60000000000)
+    policy.write_idle_timeout(0.to_seconds())
+    assert(policy.write_idle_timeout().is_none())
+}

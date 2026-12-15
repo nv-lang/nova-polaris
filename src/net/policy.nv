@@ -448,7 +448,7 @@ type GovernedRead enum
 
 #stable(since = "0.1")
 export fn read_one_request(mut s TcpStream, policy ServerPolicy, served_count int) Net Time -> GovernedRead {
-    read_governed(s, policy, served_count, true)
+    read_governed(s, policy, served_count, true, None)
 }
 
 fn timeout_response(reply bool) -> GovernedRead {
@@ -456,7 +456,24 @@ fn timeout_response(reply bool) -> GovernedRead {
     else { GovernedRead.ConnectionDone }
 }
 
-fn read_governed[S Read + std.io.Write](mut s S, policy ServerPolicy, served_count int, reply_on_read_failure bool) Net Time -> GovernedRead {
+// The interim reply fits in one TLS record and one transport write.
+fn send_continue[S std.io.Write](mut s S, idle Option[Duration]) Net Time -> bool {
+    ro data = "HTTP/1.1 100 Continue\r\n\r\n".bytes()
+    match idle {
+        None => match write_wire(s, data) {
+            Ok(_) => true
+            Err(_) => false
+        }
+        Some(d) => with Fail[TimeoutError] = |_e| { interrupt false } {
+            match supervised(deadline: Monotonic.now() + d) { write_wire(s, data) } {
+                Ok(_) => true
+                Err(_) => false
+            }
+        }
+    }
+}
+
+fn read_governed[S Read + std.io.Write](mut s S, policy ServerPolicy, served_count int, reply_on_read_failure bool, write_idle Option[Duration]) Net Time -> GovernedRead {
     match read_header_phase(s, policy) {
         HeaderTooLarge => GovernedRead.EarlyResponse(ServerResponse.text(431, "431 request header fields too large"))
         IdleTimeout => GovernedRead.ConnectionDone
@@ -477,10 +494,7 @@ fn read_governed[S Read + std.io.Write](mut s S, policy ServerPolicy, served_cou
                 GovernedRead.EarlyResponse(ServerResponse.text(413, "413 payload too large"))
             } else {
                 if expects_100_continue(acc, header_end) {
-                    match write_wire(s, "HTTP/1.1 100 Continue\r\n\r\n".bytes()) {
-                        Ok(_) => ()
-                        Err(_) => return GovernedRead.ConnectionDone
-                    }
+                    if !send_continue(s, write_idle) { return GovernedRead.ConnectionDone }
                 }
                 ro body_start = header_end + 4
                 // `mut` (not `ro`): passed into a `mut already` param below
