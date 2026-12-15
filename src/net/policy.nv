@@ -29,7 +29,7 @@
 module polaris.net
 
 import std.net.{TcpStream}
-import std.io.{Read, Write, write_all}
+import std.io.{Read}
 import std.time.duration
 import polaris.{ServerResponse}
 
@@ -456,7 +456,7 @@ fn timeout_response(reply bool) -> GovernedRead {
     else { GovernedRead.ConnectionDone }
 }
 
-fn read_governed[S Read + Write](mut s S, policy ServerPolicy, served_count int, reply_on_read_failure bool) Net Time -> GovernedRead {
+fn read_governed[S Read + std.io.Write](mut s S, policy ServerPolicy, served_count int, reply_on_read_failure bool) Net Time -> GovernedRead {
     match read_header_phase(s, policy) {
         HeaderTooLarge => GovernedRead.EarlyResponse(ServerResponse.text(431, "431 request header fields too large"))
         IdleTimeout => GovernedRead.ConnectionDone
@@ -477,7 +477,7 @@ fn read_governed[S Read + Write](mut s S, policy ServerPolicy, served_count int,
                 GovernedRead.EarlyResponse(ServerResponse.text(413, "413 payload too large"))
             } else {
                 if expects_100_continue(acc, header_end) {
-                    match write_all(s, "HTTP/1.1 100 Continue\r\n\r\n".bytes()) {
+                    match write_wire(s, "HTTP/1.1 100 Continue\r\n\r\n".bytes()) {
                         Ok(_) => ()
                         Err(_) => return GovernedRead.ConnectionDone
                     }

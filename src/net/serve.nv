@@ -54,7 +54,7 @@ module polaris.net
 
 import std.net.{TcpListener, TcpStream, NetError}
 import tls.{TlsStream, ServerConfig}
-import std.io.{Write, IoError, write_all}
+import std.io.{IoError, ErrorKind}
 import std.runtime.sync.{Semaphore, Permit, AtomicInt}
 import std.time.duration
 import polaris.{ServerResponse, serialize_response, Log}
@@ -290,22 +290,41 @@ fn run_request(mut s TcpStream, handler fn([]u8) forbid Exclusive -> ServerRespo
 //    those two take `consume` and unconditionally `@close()` the stream
 //    (correct for the single-shot handler, wrong here). ────────────────────
 
-fn write_response_keepalive[S Write](mut s S, resp ServerResponse) Net -> Result[(), IoError] {
+// TCP and TLS map NetError.Cancelled to Interrupted. The general-purpose
+// io.write_all retries Interrupted, but TLS may already have consumed the
+// plaintext before flushing failed. Only advance on confirmed progress.
+fn write_wire[S std.io.Write](mut s S, data []u8) Net -> Result[(), IoError] {
+    mut offset = 0
+    while offset < data.len() {
+        ro rest = data[offset..data.len()]
+        ro outcome Result[int, IoError] = s.write(rest)
+        match outcome {
+            Ok(n) => {
+                if n <= 0 { return Err(IoError.new(ErrorKind.WriteZero, "write")) }
+                offset += n
+            }
+            Err(e) => return Err(e)
+        }
+    }
+    Ok(())
+}
+
+fn write_response_keepalive[S std.io.Write](mut s S, resp ServerResponse) Net -> Result[(), IoError] {
     if resp.is_streaming() {
         write_streaming_keepalive(s, resp)
     } else {
-        write_all(s, serialize_response(resp))
+        write_wire(s, serialize_response(resp))
     }
 }
 
-fn write_streaming_keepalive[S Write](mut s S, resp ServerResponse) Net -> Result[(), IoError] {
-    match write_all(s, serialize_response_head(resp)) {
+fn write_streaming_keepalive[S std.io.Write](mut s S, resp ServerResponse) Net -> Result[(), IoError] {
+    match write_wire(s, serialize_response_head(resp)) {
         Ok(_)  => write_stream_chunks_keepalive(s, resp)
         Err(e) => Err(e)
     }
 }
 
-fn write_stream_chunks_keepalive[S Write](mut s S, resp ServerResponse) Net -> Result[(), IoError] {
+fn write_stream_chunks_keepalive[S std.io.Write](mut s S, resp ServerResponse) Net -> Result[(), IoError] {
     match resp.take_stream() {
         None => Ok(())   // unreachable: caller checked @is_streaming()
         Some(mut producer) => {
@@ -314,13 +333,13 @@ fn write_stream_chunks_keepalive[S Write](mut s S, resp ServerResponse) Net -> R
             while running {
                 match producer.next_chunk() {
                     Some(chunk) => {
-                        match write_all(s, encode_chunk(chunk)) {
+                        match write_wire(s, encode_chunk(chunk)) {
                             Ok(_)  => ()
                             Err(e) => { result = Err(e); running = false }
                         }
                     }
                     None => {
-                        match write_all(s, encode_chunk_end()) {
+                        match write_wire(s, encode_chunk_end()) {
                             Ok(_)  => ()
                             Err(e) => { result = Err(e) }
                         }

@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+module polaris.net
+
+import std.io.{IoError}
+import std.net.{NetError, real_net}
+import tls.{TlsError}
+import polaris.{ServerResponse, StreamBody}
+
+// Accept a prefix, cancel the next write, and fail any retry distinctly.
+// A persistent cancellation would otherwise spin instead of ending the test.
+type CancelledWriter { calls int }
+
+fn CancelledWriter mut @write(data []u8) -> Result[int, IoError] {
+    @calls += 1
+    if @calls == 1 { return Ok(if data.len() > 4096 { 4096 } else { data.len() }) }
+    if @calls == 2 { return Err(TlsError.Net(NetError.Cancelled).to_io_error("write")) }
+    Err(NetError.BrokenPipe.to_io_error("write"))
+}
+
+fn CancelledWriter mut @flush() -> Result[(), IoError] => Ok(())
+
+test "a cancelled TLS response write is terminal after partial progress" {
+    with Net = real_net() {
+        mut writer = CancelledWriter { calls: 0 }
+        mut data []u8 = []u8.new()
+        data.resize(8192, 0 as u8)
+        ro resp = ServerResponse.bytes(200, "application/octet-stream", data)
+        match write_response_keepalive(writer, resp) {
+            Ok(_) => panic("cancelled response was reported complete")
+            Err(e) => {
+                assert(writer.calls == 2)
+                assert(e.is_interrupted())
+            }
+        }
+    }
+}
+
+test "a cancelled chunk write stops the producer before the next chunk" {
+    with Net = real_net() {
+        mut writer = CancelledWriter { calls: 0 }
+        ro chunks [][]u8 = ["first".bytes(), "next".bytes()]
+        ro resp = ServerResponse.sse(StreamBody.from_chunks(chunks))
+        match write_response_keepalive(writer, resp) {
+            Ok(_) => panic("cancelled stream was reported complete")
+            Err(e) => {
+                assert(writer.calls == 2)
+                assert(e.is_interrupted())
+            }
+        }
+    }
+}
