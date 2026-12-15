@@ -1,5 +1,18 @@
 # Polaris release notes
 
+## 0.2.13
+
+- Added `serve_router_tls` and `serve_secure`: governed HTTP/1.1 over TLS on a
+  bound listener, with the same request policy and stop/drain semantics as
+  `serve_router`. One admission slot covers the handshake through connection
+  close; an overloaded server closes TCP without a plaintext 503.
+- Added `ServerPolicy.handshake_deadline` (5 s by default) and
+  `ServerPolicy.max_header_bytes` (64 KiB by default; excess returns 431).
+- A cancelled transport write now stops a governed response after confirmed
+  progress only: TLS plaintext may already be consumed before a failed flush.
+- Requires `tls >= 0.3.3` for `TlsStream.accept_until`. `http` and `compress`
+  pins are unchanged. Built and tested on Oracle 0.1.17.
+
 ## 0.2.12
 
 - Updated the network read path and twelve smoke-test timeout handlers
