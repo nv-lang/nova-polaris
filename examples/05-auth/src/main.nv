@@ -17,7 +17,7 @@ import std.crypto.jwt.{Jwt}
 import std.testing.handlers.{seeded}
 import std.io.{println}
 
-fn jwt_secret() -> []u8 => "example-secret-do-not-use-in-prod".bytes()
+fn jwt_secret() -> ro []u8 => "example-secret-do-not-use-in-prod".bytes()
 
 // DEMO CHOICE, not a workaround: `JwtAuth.claims_at` takes an explicit clock
 // (`now_ms u64`, no effect row — Handler stays effect-free, see docs/auth.md).

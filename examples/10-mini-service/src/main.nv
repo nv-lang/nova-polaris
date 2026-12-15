@@ -31,7 +31,7 @@ type NewArticle value { ro title str, ro body str }
 #impl(Deserialize)
 type NewUser value { ro username str, ro password str }
 
-fn jwt_secret() -> []u8 => "mini-service-demo-secret".bytes()
+fn jwt_secret() -> ro []u8 => "mini-service-demo-secret".bytes()
 
 fn demo_now() -> u64 => 4_000_000_000 // see examples/05-auth for why a fixed clock
 
@@ -85,36 +85,34 @@ fn MiniStore mut @add_user(username str) {
 /// Whether the username is registered (demo auth: no password check).
 fn MiniStore @has_user(username str) -> bool {
     consume g = @lock.lock()
-    ro found = @users.contains(username)
-    found
+    ro n = @users.len()
+    for i in 0..n {
+        if @users[i] == username { return true }
+    }
+    false
 }
 
-/// One page of the articles, read under the lock.
-///
-/// Nothing that refers to the store leaves the lock: `@articles` is an alias
-/// of the list, not a copy of it (D230), so a `Vec` built from it and read
-/// after the unlock would race a `@add_article` on another fiber. Each
-/// element is `.clone()`d -- an owned value that shares nothing with the
-/// store. The page is read by index from `offset` -- the work is
-/// proportional to the page, not to the list.
+/// Copy only the requested page while the guard protects the articles.
 fn MiniStore @articles_page(limit int, offset int) -> Vec[Article] {
     consume g = @lock.lock()
     ro n = @articles.len()
     ro start = offset.clamp(0, n)
-    ro end = (start + limit).min(n)
-    @articles[start..end].clone()
+    ro end = start + limit.clamp(0, n - start)
+    mut page Vec[Article] = []
+    for i in start..end {
+        page.push(@articles[i].clone())
+    }
+    page
 }
 
-/// The FIRST article with this slug, or `None` -- read under the lock, the
-/// same way. Slugs are not unique here (two posts with one title give one
-/// slug), so `position` -- the first index that satisfies the predicate --
-/// and not the last match decides.
+/// Two titles can produce the same slug. Return the first match.
 fn MiniStore @article(slug str) -> Option[Article] {
     consume g = @lock.lock()
-    match @articles.position(|a| a.slug == slug) {
-        Some(i) => Some(@articles[i].clone())
-        None    => None
+    ro n = @articles.len()
+    for i in 0..n {
+        if @articles[i].slug == slug { return Some(@articles[i].clone()) }
     }
+    None
 }
 
 fn MiniStore mut @add_article(a Article) {
