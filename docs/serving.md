@@ -112,7 +112,7 @@ application's `nova.toml`, even for a plain HTTP server. The linker needs
 both direct dependencies to include the native TLS and compression functions.
 
 ```toml
-tls = { git = "https://github.com/nv-lang/nova-tls", version = ">=0.3.3, <0.4.0" }
+tls = { git = "https://github.com/nv-lang/nova-tls", version = ">=0.3.4, <0.4.0" }
 compress = { git = "https://github.com/nv-lang/nova-compress", version = "0.2" }
 ```
 

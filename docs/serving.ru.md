@@ -115,7 +115,7 @@ end-to-end `main()`, который сокращённо описывает doc-
 зависимости нужны для линковки нативных функций TLS и сжатия.
 
 ```toml
-tls = { git = "https://github.com/nv-lang/nova-tls", version = ">=0.3.3, <0.4.0" }
+tls = { git = "https://github.com/nv-lang/nova-tls", version = ">=0.3.4, <0.4.0" }
 compress = { git = "https://github.com/nv-lang/nova-compress", version = "0.2" }
 ```
 

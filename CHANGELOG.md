@@ -1,5 +1,17 @@
 # Polaris release notes
 
+## 0.2.14
+
+- Added `serve_router_tls_with_config` and `serve_secure_with_config` for
+  rotation without rebinding. Each admitted connection takes one snapshot.
+  Existing sessions keep their configuration. Validate new credentials before
+  publishing them and use a separate stop token for each listener.
+- Added optional `ServerPolicy.write_idle_timeout` for fixed and streaming
+  TLS responses. Each completed socket write renews the timeout. A stalled
+  connection is aborted without retry. Producer pauses do not use the budget.
+  The timeout is disabled by default.
+- Requires `tls >= 0.3.4, <0.4.0` for `TlsStream.write_all_idle`.
+
 ## 0.2.13
 
 - Added `serve_router_tls` and `serve_secure`: governed HTTP/1.1 over TLS on a
