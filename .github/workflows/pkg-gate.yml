@@ -15,7 +15,7 @@
 #     combination had been rotting unseen. The nova repository's flagship build
 #     broke on exactly that.
 #
-# Pin the compiler, std and runtime together to Oracle 0.1.15.
+# Pin the compiler, std and runtime together to Oracle 0.1.19 with the D423 and D493 fixes.
 # Nova's default branch may predate the package's required syntax.
 #
 # THE OVERRIDE IS THE POINT. nova.override.toml is gitignored and never reaches
@@ -31,7 +31,7 @@ on:
 
 jobs:
   gate:
-    name: guards + nova test src
+    name: guards + nova test src + examples
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -46,7 +46,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: nv-lang/nova
-          ref: af3a06ce5962df1976bde3b2dd95cd50e35e2edc # oracle-v0.1.15
+          ref: 601caf8aa9ea002bd6cadb991fcecb144fc96a42 # Oracle 0.1.19 integration
           submodules: recursive
           fetch-depth: 0
           path: nova
@@ -72,7 +72,7 @@ jobs:
 
       - name: Build nova
         working-directory: nova/nova-cli
-        run: cargo build --release --locked
+        run: cargo build --release --locked --jobs 2
 
       # Every guard this repository ships, not a list to keep in step with:
       # a guard added tomorrow is run tomorrow, without editing this file.
@@ -116,12 +116,25 @@ jobs:
 
       # Resolution goes through the lock and the manifests, with no override in
       # sight — the combination a user actually gets.
-      - name: nova test src
+      - name: Test Polaris and build all examples with tracked locks
         working-directory: pkg
         env:
+          NOVA_MULTI_TU_JOBS: "2"
           NOVA_RT_DIR: ${{ github.workspace }}/nova/compiler-codegen/nova_rt
           NOVA_CG_INCLUDE: ${{ github.workspace }}/nova/compiler-codegen
           NOVA_STD_PATH: ${{ github.workspace }}/nova/std/src
         run: |
-          test ! -f nova.override.toml || { echo "::error::nova.override.toml reached CI — it must stay gitignored"; exit 1; }
-          "${GITHUB_WORKSPACE}/nova/nova-cli/target/release/nova" test src
+          set -euo pipefail
+          nova="$GITHUB_WORKSPACE/nova/nova-cli/target/release/nova"
+          examples=(examples/[0-9][0-9]-*)
+          test "${#examples[@]}" -ge 12
+          for dir in . "${examples[@]}"; do
+            git ls-files --error-unmatch "$dir/nova.lock.toml" >/dev/null
+            test ! -f "$dir/nova.override.toml" || { echo "::error::unexpected override in $dir"; exit 1; }
+          done
+          "$nova" test src --full --jobs 2
+          for dir in "${examples[@]}"; do
+            echo "Building $dir"
+            (cd "$dir" && "$nova" build --strict-effects src/main.nv)
+          done
+          git diff --exit-code HEAD -- nova.lock.toml 'examples/*/nova.lock.toml'
