@@ -1,5 +1,15 @@
 # Polaris release notes
 
+## 0.3.0
+
+- Requires Nova Oracle 0.1.19. Projects using Oracle 0.1.18 can stay on
+  Polaris 0.2.14 with its locked dependencies.
+- Request handlers must support execution on worker threads. Propagate
+  `forbid SameThread` through middleware and handler factories.
+- Rate limiting now protects the shared table during concurrent requests.
+- WebSocket close finishes receiver ownership after closing the stream.
+- Updated to HTTP 0.4, TLS 0.4 and Compress 0.3.
+
 ## 0.2.14
 
 - Added `serve_router_tls_with_config` and `serve_secure_with_config` for

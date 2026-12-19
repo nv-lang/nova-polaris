@@ -46,7 +46,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: nv-lang/nova
-          ref: 601caf8aa9ea002bd6cadb991fcecb144fc96a42 # Oracle 0.1.19 integration
+          ref: 43b96324d66c087b52801f98694ddf9fc5f81373 # Oracle 0.1.19 integration
           submodules: recursive
           fetch-depth: 0
           path: nova

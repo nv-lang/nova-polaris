@@ -228,6 +228,7 @@ export fn WebSocket consume @close(code u16, reason str) Net -> Result[(), WsErr
         ro _ = @stream.write_all(frame.encode(false))
     }
     @stream.close()
+    consume @
     Ok(())
 }
 
