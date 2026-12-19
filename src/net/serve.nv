@@ -55,7 +55,7 @@ module polaris.net
 import std.net.{TcpListener, TcpStream, NetError}
 import tls.{TlsStream, ServerConfig}
 import std.io.{IoError, ErrorKind}
-import std.runtime.sync.{Semaphore, Permit, AtomicInt}
+import std.runtime.sync.{Semaphore, Permit, AtomicInt, AtomicBool}
 import std.time.duration
 import polaris.{ServerResponse, serialize_response, Log}
 import polaris.{serialize_response_head, encode_chunk, encode_chunk_end}

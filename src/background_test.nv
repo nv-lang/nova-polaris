@@ -37,6 +37,7 @@
 // boundary un-audited.
 
 module polaris
+import std.runtime.sync.{AtomicBool, Mutex}
 
 /// p-s1a2 (№289): Mutex-guarded ordered-int collector — the `#share`-safe
 /// replacement for a bare `mut order []int` captured across `BackgroundTasks`

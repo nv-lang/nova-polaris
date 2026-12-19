@@ -40,12 +40,7 @@ import std.runtime.sync.{Mutex}
 /// test builds under `th.fixed_ms`).
 #stable(since = "0.1")
 export fn ratelimit(capacity int, per_sec f64, per_client bool = false) Time -> Middleware {
-    // `mut` (not `ro`): this is the SHARED bucket table, captured by the
-    // closure below and threaded into `rl_apply` as a `mut` in-out param on
-    // every request (D246 canon (a) — genuinely in-out: mutations from one
-    // request must be visible to the next, the entire point of rate
-    // limiting, not an independent-copy case). `BucketTable` (below) is the
-    // `Mutex`-guarded wrapper — [M-ratelimit-buckets-unsynchronized-race].
+    // All requests share one table. Its mutex guards the entire bucket operation.
     mut table = BucketTable.new()
     middleware(fn(req ServerRequest, next Handler) Time -> ServerResponse =>
         rl_apply(capacity, per_sec, per_client, table, next, req))
@@ -53,13 +48,10 @@ export fn ratelimit(capacity int, per_sec f64, per_client bool = false) Time -> 
 
 // ── internals ───────────────────────────────────────────────────────────────
 
-// Shared bucket table — `Mutex`-guarded (canon `metrics.nv`'s
-// `MetricsRegistry`): every `get`/`insert` against the shared `HashMap` goes
-// through ONE lock. Value type over reference-semantics fields (`Mutex`/
-// `HashMap`) — every copy aliases the SAME table.
-type BucketTable value priv {
-    ro mutex    Mutex
-    buckets HashMap[str, TokenBucket]
+#share
+type BucketTable priv {
+    ro mutex Mutex
+    #guarded_by(mutex) mut buckets HashMap[str, TokenBucket]
 }
 
 fn BucketTable.new() -> BucketTable =>
