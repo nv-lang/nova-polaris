@@ -241,7 +241,7 @@ test "HTTPS: truncated frames never dispatch and handshake deadline ends before 
     }
 }
 
-fn rotating_config(version AtomicIntCell, calls AtomicIntCell) -> fn() forbid Exclusive -> ServerConfig {
+fn rotating_config(version AtomicIntCell, calls AtomicIntCell) -> fn() forbid Exclusive SameThread -> ServerConfig {
     || {
         calls.fetch_add(1)
         if version.load() == 0 { config() }

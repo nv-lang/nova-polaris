@@ -101,7 +101,7 @@ export type Middleware[E forbid Exclusive] fn(Handler[E]) -> Handler[E]
 /// mutated by any caller, so declaring the return `ro` here is legal and
 /// avoids the coercion without a superfluous `.clone()`.
 #stable(since = "0.1")
-export fn Middleware.new(f fn(Handler) -> Handler) -> ro Middleware => f
+export fn Middleware.new(f fn(Handler) forbid Exclusive -> Handler) -> ro Middleware => f
 
 /// CANON form (222.4 §4а, owner decision 2026-07-23): build a middleware from
 /// ONE flat closure `fn(req, next)` — no nested `fn(next) -> Handler`
@@ -138,7 +138,7 @@ export fn Middleware.new(f fn(Handler) -> Handler) -> ro Middleware => f
 /// to-end by this worktree's gate (see README/CHANGELOG for the gate
 /// verdict) — no in-language workaround remains needed.
 #stable(since = "0.1")
-export fn middleware(f fn(ServerRequest, Handler) -> ServerResponse) -> Middleware {
+export fn middleware(f fn(ServerRequest, Handler) forbid Exclusive SameThread -> ServerResponse) -> Middleware {
     ro g = f
     Middleware.new(fn(next Handler) -> Handler => flat_handler(g, next))
 }
@@ -148,7 +148,7 @@ export fn middleware(f fn(ServerRequest, Handler) -> ServerResponse) -> Middlewa
 // DIRECT enclosing scope and hands them to a top-level fn as PARAMS — calling
 // a CAPTURED fn value by identifier is the live [M-16] mis-codegen
 // (`nova_fn_g` bogus direct call), param call-through is fine (D52 кусок 3).
-fn flat_handler(f fn(ServerRequest, Handler) -> ServerResponse, next Handler) -> Handler {
+fn flat_handler(f fn(ServerRequest, Handler) forbid Exclusive SameThread -> ServerResponse, next Handler) -> Handler {
     ro g = f
     ro n = next
     fn(req ServerRequest) -> ServerResponse => flat_invoke(g, n, req)

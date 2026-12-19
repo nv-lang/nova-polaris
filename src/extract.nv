@@ -603,7 +603,7 @@ export fn Router mut @post_typed(path str, t TypedRoute) -> Result[Router, HttpE
 /// BARE-sugar form of `@post_typed` (Plan 222.3, №140 CLOSED 2026-07-31 —
 /// the generic-fn-value-param call gap that blocked this exact shape is
 /// fixed upstream, fixture-model `m140_bare_sugar_post_typed_model`): the
-/// caller passes a BARE handler `h fn(T) -> ServerResponse` + ONE type-param
+/// caller passes a BARE handler `h fn(T) forbid Exclusive SameThread -> ServerResponse` + ONE type-param
 /// `T FromRequest` instead of hand-building a `TypedRoute{handler,
 /// req_shape, resp_shape}` literal. This method composes the adapter itself
 /// — `T.from_request(req)` on the way in, first `Err` short-circuits to
@@ -625,7 +625,7 @@ export fn Router mut @post_typed(path str, t TypedRoute) -> Result[Router, HttpE
 /// safe path this file's banner already documents), not stored generic fn
 /// values.
 #stable(since = "0.1")
-export fn Router mut @post_typed_h[T FromRequest + Reflect](path str, h fn(T) -> ServerResponse) -> Result[Router, HttpError] {
+export fn Router mut @post_typed_h[T FromRequest + Reflect](path str, h fn(T) forbid Exclusive SameThread -> ServerResponse) -> Result[Router, HttpError] {
     @post(path, fn(req ServerRequest) -> ServerResponse {
         match T.from_request(req) {
             Ok(v)  => h(v)

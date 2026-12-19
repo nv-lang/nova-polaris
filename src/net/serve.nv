@@ -182,7 +182,7 @@ type ConnStep enum
 // `--strict-effects`) and answers per `policy.panic_response()`:
 // `InternalError500` -> writes a 500 (in THIS, the un-panicked caller fiber —
 // the spawn already exited), `Close` -> writes nothing.
-fn run_request(mut s TcpStream, handler fn([]u8) forbid Exclusive -> ServerResponse, raw []u8, policy ServerPolicy, keep_alive bool) Net Time -> ConnStep {
+fn run_request(mut s TcpStream, handler fn([]u8) forbid Exclusive SameThread -> ServerResponse, raw []u8, policy ServerPolicy, keep_alive bool) Net Time -> ConnStep {
     // №173: былое обоснование «legal per D416§2 serialization» ОПРОВЕРГНУТО
     // перезамером (5/10 падений пин-фикстуры) — carve-out отозван, флаг и
     // текст идут через синхронизированные типы (белый список D441).
@@ -369,7 +369,7 @@ fn write_stream_chunks_keepalive[S std.io.Write](mut s S, resp ServerResponse) N
 // (starts at 0, passed to `read_one_request` so `should_keep_alive` can
 // enforce `max_requests_per_conn`).
 #stable(since = "0.1")
-export fn serve_connection(consume stream TcpStream, handler fn([]u8) forbid Exclusive -> ServerResponse, policy ServerPolicy) Net Time -> Result[(), NetError] {
+export fn serve_connection(consume stream TcpStream, handler fn([]u8) forbid Exclusive SameThread -> ServerResponse, policy ServerPolicy) Net Time -> Result[(), NetError] {
     mut served_count = 0
     mut keep_going = true
     mut final_result Result[(), NetError] = Ok(())
@@ -585,12 +585,12 @@ export fn serve_connection(consume stream TcpStream, handler fn([]u8) forbid Exc
 // Both smokes PASS on this merged shape.
 
 #stable(since = "0.1")
-export fn serve(consume listener TcpListener, handler fn([]u8) forbid Exclusive -> ServerResponse, policy ServerPolicy, stop Option[CancelToken] = None) Net Time Detach {
+export fn serve(consume listener TcpListener, handler fn([]u8) forbid Exclusive SameThread -> ServerResponse, policy ServerPolicy, stop Option[CancelToken] = None) Net Time Detach {
     accept_governed(listener, None, None, handler, policy, stop)
 }
 
 /// Policy-driven HTTPS accept loop. The router adapter supplies multipart limits.
-export fn serve_secure(consume listener TcpListener, tls_cfg ServerConfig, handler fn([]u8) forbid Exclusive -> ServerResponse, policy ServerPolicy, stop Option[CancelToken]) Net Time Detach {
+export fn serve_secure(consume listener TcpListener, tls_cfg ServerConfig, handler fn([]u8) forbid Exclusive SameThread -> ServerResponse, policy ServerPolicy, stop Option[CancelToken]) Net Time Detach {
     accept_governed(listener, Some(tls_cfg), None, handler, policy, stop)
 }
 
@@ -599,13 +599,13 @@ export fn serve_secure(consume listener TcpListener, tls_cfg ServerConfig, handl
 /// admission slot is taken and before the handshake; an overloaded listener
 /// never calls it. It must not do I/O: it runs inside the connection's
 /// detached fiber, so a shared source has to be a `#share` value.
-export fn serve_secure_with_config(consume listener TcpListener, current fn() forbid Exclusive -> ServerConfig, handler fn([]u8) forbid Exclusive -> ServerResponse, policy ServerPolicy, stop Option[CancelToken]) Net Time Detach {
+export fn serve_secure_with_config(consume listener TcpListener, current fn() forbid Exclusive SameThread -> ServerConfig, handler fn([]u8) forbid Exclusive SameThread -> ServerResponse, policy ServerPolicy, stop Option[CancelToken]) Net Time Detach {
     accept_governed(listener, None, Some(ConfigProvider { get: current }), handler, policy, stop)
 }
 
-type ConfigProvider { get fn() forbid Exclusive -> ServerConfig }
+type ConfigProvider { get fn() forbid Exclusive SameThread -> ServerConfig }
 
-fn accept_governed(consume listener TcpListener, tls_cfg Option[ServerConfig], current Option[ConfigProvider], handler fn([]u8) forbid Exclusive -> ServerResponse, policy ServerPolicy, stop Option[CancelToken]) Net Time Detach {
+fn accept_governed(consume listener TcpListener, tls_cfg Option[ServerConfig], current Option[ConfigProvider], handler fn([]u8) forbid Exclusive SameThread -> ServerResponse, policy ServerPolicy, stop Option[CancelToken]) Net Time Detach {
     mut inflight = Semaphore.new(policy.max_inflight())
     mut reject_log = RejectLog.new()
     // A caller that passed no token still gets the same code path: a fresh
@@ -690,7 +690,7 @@ fn accept_governed(consume listener TcpListener, tls_cfg Option[ServerConfig], c
 
 // A match binding alone does not arm cleanup. Keep the permit in a
 // consume binding outside every operation that can fail or be cancelled.
-fn serve_admitted(consume slot Permit, consume stream TcpStream, tls_cfg Option[ServerConfig], current Option[ConfigProvider], handler fn([]u8) forbid Exclusive -> ServerResponse, policy ServerPolicy) Net Time {
+fn serve_admitted(consume slot Permit, consume stream TcpStream, tls_cfg Option[ServerConfig], current Option[ConfigProvider], handler fn([]u8) forbid Exclusive SameThread -> ServerResponse, policy ServerPolicy) Net Time {
     consume slot {
         // One snapshot, taken here: the slot is held and no TLS or HTTP work
         // has started. The provider is not called under any lock of ours and
@@ -707,7 +707,7 @@ fn serve_admitted(consume slot Permit, consume stream TcpStream, tls_cfg Option[
     }
 }
 
-fn serve_admitted_tls(consume stream TcpStream, cfg ServerConfig, handler fn([]u8) forbid Exclusive -> ServerResponse, policy ServerPolicy) Net Time {
+fn serve_admitted_tls(consume stream TcpStream, cfg ServerConfig, handler fn([]u8) forbid Exclusive SameThread -> ServerResponse, policy ServerPolicy) Net Time {
     with Fail[TimeoutError] = |_e| { interrupt () } {
         match TlsStream.accept_until(stream, cfg, Monotonic.now() + policy.handshake_deadline()) {
             Ok(consume secured) => drive_tls(secured, handler, policy)
@@ -749,7 +749,7 @@ fn tls_response(mut stream TlsStream, resp ServerResponse, policy ServerPolicy) 
     }
 }
 
-fn drive_tls(consume secured TlsStream, handler fn([]u8) forbid Exclusive -> ServerResponse, policy ServerPolicy) Net Time {
+fn drive_tls(consume secured TlsStream, handler fn([]u8) forbid Exclusive SameThread -> ServerResponse, policy ServerPolicy) Net Time {
     consume stream = secured
     mut served = 0
     mut running = true

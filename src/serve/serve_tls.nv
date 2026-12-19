@@ -85,6 +85,6 @@ export fn serve_router_tls(consume listener TcpListener, tls_cfg ServerConfig, r
 /// a `Mutex`). Return an owned value, not an alias of storage the writer
 /// replaces. Whether the new pair is valid stays with the application: an
 /// invalid pair fails that connection's handshake only.
-export fn serve_router_tls_with_config(consume listener TcpListener, current fn() forbid Exclusive -> ServerConfig, router Router, policy ServerPolicy, stop Option[CancelToken] = None) Net Time Detach {
+export fn serve_router_tls_with_config(consume listener TcpListener, current fn() forbid Exclusive SameThread -> ServerConfig, router Router, policy ServerPolicy, stop Option[CancelToken] = None) Net Time Detach {
     serve_secure_with_config(listener, current, router_callback_with_limits(router, policy.multipart_limits()), policy, stop)
 }

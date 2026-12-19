@@ -45,7 +45,7 @@ fn PairSource @get() -> ServerConfig {
 
 // A literal at the call site is refused on Oracle 0.1.17 and a bound method
 // value fails in codegen; a factory returning the closure does both.
-fn current_pair(view PairSource) -> fn() forbid Exclusive -> ServerConfig => || view.get()
+fn current_pair(view PairSource) -> fn() forbid Exclusive SameThread -> ServerConfig => || view.get()
 
 fn routes(hits AtomicIntCell) -> Router {
     mut r = Router.new()
