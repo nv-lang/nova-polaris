@@ -32,7 +32,7 @@ fn widget_handler(req ServerRequest) -> ServerResponse {
 }
 
 fn build_router() Io -> Router {
-    ro guarded = get(fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "guarded ok"))
+    mut guarded = get(fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "guarded ok"))
     guarded.fallback(fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.METHOD_NOT_ALLOWED, "custom 405: guarded"))
 
     ro api = Router.new()
