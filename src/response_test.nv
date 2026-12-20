@@ -173,7 +173,7 @@ test "Result[R,E].into_response(): Err(HttpError) -> the error's own into_respon
     assert(resp.status_code() == 400)
 }
 
-// ── auto-JSON blanket `fn[T Serialize] T consume @into_response()` (owner-go
+// ── auto-JSON blanket `fn gen[Serialize] consume @into_response()` (owner-go
 // 2026-07-23, 222 §0в п.2; probe p1 form). Pins: (а) concrete impl still wins
 // over the blanket (D285), (б) Serialize-record → application/json
 // byte-exact, (в) bare scalar included, (г) existing Result/Json paths δ0
