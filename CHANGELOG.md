@@ -1,5 +1,15 @@
 # Polaris release notes
 
+## 0.3.2
+
+- Declare the generic JSON response receiver as `gen[Serialize]` for
+  Oracle 0.1.19 (D514). The response format and the priority of concrete
+  implementations are unchanged.
+
+## 0.3.1
+
+- Require HTTP 0.4.1 for explicit deadline conversion.
+
 ## 0.3.0
 
 - Requires Nova Oracle 0.1.19. Projects using Oracle 0.1.18 can stay on
