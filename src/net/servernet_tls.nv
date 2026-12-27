@@ -41,7 +41,7 @@ import polaris.{serialize_response_head, encode_chunk, encode_chunk_end}
 /// (`Connection: close`); `serve/serve_tls.nv`'s `handle_connection_router_tls`
 /// is the `Router`-taking convenience wrapper most callers actually want.
 #stable(since: "0.1")
-export fn handle_connection_tls(consume stream TlsStream, handler fn([]u8) -> ServerResponse) Net -> Result[(), TlsError] {
+export fn handle_connection_tls[E effects](consume stream TlsStream, handler fn([]u8) E forbid Exclusive SameThread MainThread -> ServerResponse) Net E -> Result[(), TlsError] {
     ro raw = read_request_tls(stream)
     ro resp = handler(raw)
     ro bg = resp.take_background()

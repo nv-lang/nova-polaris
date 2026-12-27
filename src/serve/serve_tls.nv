@@ -15,8 +15,8 @@ import polaris.net.{handle_connection_tls, ServerPolicy, serve_secure, serve_sec
 /// close`, one request per connection — for a full accept loop that also
 /// performs the handshake, use `serve_tls` instead.
 #stable(since: "0.1")
-export fn handle_connection_router_tls(consume stream TlsStream, router Router) Net -> Result[(), TlsError] =>
-    handle_connection_tls(stream, router_callback(router))
+export fn handle_connection_router_tls[E effects](consume stream TlsStream, router Router[E]) Net E -> Result[(), TlsError] =>
+    handle_connection_tls[E](stream, router_callback[E](router))
 
 /// `serve_addr`, but over TLS — see this file's own banner for the API
 /// shape rationale. Binds `addr`, then for EACH accepted `TcpStream`
@@ -41,10 +41,10 @@ export fn handle_connection_router_tls(consume stream TlsStream, router Router) 
 /// close/drop the listener elsewhere and this loop exits cleanly instead of
 /// retrying forever against a dead socket.
 #stable(since: "0.1")
-export fn serve_tls(addr str, tls_cfg ServerConfig, router Router) Net Time Detach Log -> Result[(), NetError] {
+export fn serve_tls[E effects](addr str, tls_cfg ServerConfig, router Router[E]) Net Time Detach Log E -> Result[(), NetError] {
     ro sock = addr.to_socket_addr()?
     consume listener = TcpListener.bind(sock)?
-    ro handler = router_callback(router)
+    ro handler = router_callback[E](router)
     mut running = true
     while running {
         match listener.accept() {
@@ -52,7 +52,7 @@ export fn serve_tls(addr str, tls_cfg ServerConfig, router Router) Net Time Deta
                 detach consume stream {
                     match TlsStream.accept(stream, tls_cfg) {
                         Ok(consume tls_stream) => {
-                            ro _ = handle_connection_tls(tls_stream, handler)
+                            ro _ = handle_connection_tls[E](tls_stream, handler)
                         }
                         Err(e) => {
                             Log.warn("tls handshake failed: ${e}")
@@ -71,8 +71,8 @@ export fn serve_tls(addr str, tls_cfg ServerConfig, router Router) Net Time Deta
 /// and stop/drain semantics as serve_router. Admission precedes the handshake.
 /// Overload closes TCP without a plaintext 503. Configure HTTP/1.1 only.
 /// Raw TCP upgrade hooks cannot take ownership of an encrypted stream.
-export fn serve_router_tls(consume listener TcpListener, tls_cfg ServerConfig, router Router, policy ServerPolicy, stop Option[CancelToken] = None) Net Time Detach {
-    serve_secure(listener, tls_cfg, router_callback_with_limits(router, policy.multipart_limits()), policy, stop)
+export fn serve_router_tls[E effects](consume listener TcpListener, tls_cfg ServerConfig, router Router[E], policy ServerPolicy, stop Option[CancelToken] = None) Net Time Detach E -> () {
+    serve_secure[E](listener, tls_cfg, router_callback_with_limits[E](router, policy.multipart_limits()), policy, stop)
 }
 
 /// `serve_router_tls` with a rotating certificate pair. `current` supplies
@@ -85,6 +85,6 @@ export fn serve_router_tls(consume listener TcpListener, tls_cfg ServerConfig, r
 /// a `Mutex`). Return an owned value, not an alias of storage the writer
 /// replaces. Whether the new pair is valid stays with the application: an
 /// invalid pair fails that connection's handshake only.
-export fn serve_router_tls_with_config(consume listener TcpListener, current fn() forbid Exclusive SameThread -> ServerConfig, router Router, policy ServerPolicy, stop Option[CancelToken] = None) Net Time Detach {
-    serve_secure_with_config(listener, current, router_callback_with_limits(router, policy.multipart_limits()), policy, stop)
+export fn serve_router_tls_with_config[E effects](consume listener TcpListener, current fn() forbid Exclusive SameThread -> ServerConfig, router Router[E], policy ServerPolicy, stop Option[CancelToken] = None) Net Time Detach E -> () {
+    serve_secure_with_config[E](listener, current, router_callback_with_limits[E](router, policy.multipart_limits()), policy, stop)
 }
