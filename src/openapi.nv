@@ -100,8 +100,9 @@ fn find_hoisted(hoisted []HoistedSchema, name str) -> bool {
 fn shape_to_schema(ts TypeShape, hoisted_in []HoistedSchema) -> SchemaBuild {
     match ts {
         Str   => SchemaBuild{ json: "{\"type\":\"string\"}", hoisted: hoisted_in }
-        Int   => SchemaBuild{ json: "{\"type\":\"integer\"}", hoisted: hoisted_in }
-        Float => SchemaBuild{ json: "{\"type\":\"number\"}", hoisted: hoisted_in }
+        Int | I8 | I16 | I32 | I64 | I128 | Uint | U8 | U16 | U32 | U64 | U128 =>
+            SchemaBuild{ json: "{\"type\":\"integer\"}", hoisted: hoisted_in }
+        F32 | F64 => SchemaBuild{ json: "{\"type\":\"number\"}", hoisted: hoisted_in }
         Bool  => SchemaBuild{ json: "{\"type\":\"boolean\"}", hoisted: hoisted_in }
         Unit  => SchemaBuild{ json: "{}", hoisted: hoisted_in }
         Opaque(_) => SchemaBuild{ json: "{}", hoisted: hoisted_in }

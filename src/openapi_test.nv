@@ -47,7 +47,7 @@ test "openapi_json: a route with NO shapes (raw Handler) -> empty parameters, no
 }
 
 test "openapi_json: PathParam[T] role -> parameters[in=path]" {
-    ro path_shape = TypeShape.Record("PathParam", [("data", TypeShape.Int)])
+    ro path_shape = TypeShape.Record("PathParam", [("data", TypeShape.U8)])
     mut routes []RouteInfo = []RouteInfo.new()
     routes.push(RouteInfo{ path: "/items/{id}", method: "GET", req_shape: Some(path_shape), resp_shape: None })
     ro doc = openapi_json(routes, "T", "1")
@@ -107,7 +107,7 @@ test "openapi_json: a multi-field BUNDLE req_shape — role read per-field, by f
 }
 
 test "openapi_json: named Record hoisted into components/schemas + \$ref, deduped across routes" {
-    ro user_shape = TypeShape.Record("User", [("id", TypeShape.Int), ("name", TypeShape.Str)])
+    ro user_shape = TypeShape.Record("User", [("id", TypeShape.I64), ("name", TypeShape.Str)])
     mut routes []RouteInfo = []RouteInfo.new()
     routes.push(RouteInfo{ path: "/users/a", method: "GET", req_shape: None, resp_shape: Some(user_shape) })
     routes.push(RouteInfo{ path: "/users/b", method: "GET", req_shape: None, resp_shape: Some(user_shape) })
@@ -123,8 +123,8 @@ test "openapi_json: named Record hoisted into components/schemas + \$ref, dedupe
 
 test "openapi_json: Sum(Tagged) -> oneOf + discriminator.propertyName, variants hoisted too" {
     ro sum_shape = TypeShape.Sum("Shape", SumRepr.Tagged("kind"), [
-        ("Circle", TypeShape.Record("Circle", [("radius", TypeShape.Float)])),
-        ("Square", TypeShape.Record("Square", [("side", TypeShape.Float)])),
+        ("Circle", TypeShape.Record("Circle", [("radius", TypeShape.F32)])),
+        ("Square", TypeShape.Record("Square", [("side", TypeShape.F64)])),
     ])
     mut routes []RouteInfo = []RouteInfo.new()
     routes.push(RouteInfo{ path: "/shapes", method: "GET", req_shape: None, resp_shape: Some(sum_shape) })
@@ -133,6 +133,8 @@ test "openapi_json: Sum(Tagged) -> oneOf + discriminator.propertyName, variants 
     assert(doc.contains("\"discriminator\":{\"propertyName\":\"kind\"}"))
     assert(doc.contains("#/components/schemas/Circle"))
     assert(doc.contains("#/components/schemas/Square"))
+    assert(doc.contains("\"radius\":{\"type\":\"number\"}"))
+    assert(doc.contains("\"side\":{\"type\":\"number\"}"))
 }
 
 test "openapi_json: Sum(Untagged) -> bare oneOf, no discriminator" {
