@@ -1,0 +1,17 @@
+module section8.app.main
+
+import polaris.{Http, routes, ServerRequest, ServerResponse}
+import polaris.serve.{serve}
+
+type SpWire effect { fn message() -> str }
+
+#http(path: "/native")
+fn native_reply(req ServerRequest) SpWire -> ServerResponse =>
+    ServerResponse.text(200, SpWire.message())
+
+fn main() Net Time Detach {
+    mut calls = 0
+    with SpWire = effect SpWire { message() -> str => { calls += 1; "captured" } } {
+        ro _ = serve(routes(native_reply), ":8080")
+    }
+}

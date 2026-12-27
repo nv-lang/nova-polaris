@@ -1,0 +1,18 @@
+module section8.app.main
+
+import polaris.{Http, RouteTable, ServerRequest, ServerResponse, routes, serve_once}
+
+type SpDb effect { fn fetch() -> str }
+type SpClock effect { fn tick() -> str }
+
+#http(path: "/check")
+fn check(req ServerRequest) SpDb SpClock -> ServerResponse =>
+    ServerResponse.text(200, "${SpDb.fetch()} ${SpClock.tick()}")
+
+fn preserve[E effects](table RouteTable[E]) -> ro RouteTable[E] => table
+
+fn main() Io {
+    ro table = preserve(routes(check))
+    ro bytes = serve_once(table, "GET /check HTTP/1.1\r\nHost: local\r\n\r\n".bytes())
+    println(bytes.len())
+}

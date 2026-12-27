@@ -17,6 +17,11 @@ FIXTURES = Path(__file__).resolve().with_name("fixtures")
 REPO = FIXTURES.parents[2]
 SNAPSHOT_SHA = "2324a44cdd2135a3a9a91b536b03e76f16a109f1239a838ac084f975e21e7d1d"
 PROBES_SHA = "4c5724bde8609e7c86f015cf92e37106dc9eca9bc5262ed0a3be847f36ed1118"
+DEPENDENCY_PINS = {
+    "http": "9d71eee1f59ed1f21bfcdb20d56c5ada2ac03b1a",
+    "compress": "7936199c42ebfc1ba60eff6b6c181a82defc2cb7",
+    "tls": "2563f30157ccafd1cfe153c3caf99683253199e3",
+}
 SUCCESS = {
     "positive": "six permutations, middleware, nest, fallback, cross-packet conflict and empty routes",
     "protocol-positive": "field and protocol served",
@@ -29,6 +34,7 @@ CASES = (
     "protocol-missing-SpClock", "field-missing-SpDb", "field-missing-SpClock",
     "fiber-positive", "fiber-capture", "imports-positive", "imports-duplicate",
 )
+RELEASE_GATES = ("d530-direct", "d530-generic", "d493-spawn", "d493-direct")
 ERROR = re.compile(r"error: \[(E_[A-Z0-9_]+)\]")
 NOTE = re.compile(r"static element declared here --> .*[/\\]([^/\\]+\.nv):(\d+):\d+")
 
@@ -98,6 +104,22 @@ def prepare_package(args, package):
     return revision
 
 
+def stage_dependency_archives(archives, package):
+    overrides = ["[replace]"]
+    for name, revision in DEPENDENCY_PINS.items():
+        path = archives / f"{name}.zip"
+        # Only use archives produced from the trusted dependency checkouts.
+        # Git's ZIP comment identifies the commit; it is not a content hash.
+        with ZipFile(path) as source:
+            if source.comment != revision.encode("ascii"):
+                raise ValueError(f"{path} must be a git archive of {revision}")
+            source.extractall(package / "migrated-deps" / name)
+        overrides.append(f'{name} = {{ path = "migrated-deps/{name}" }}')
+    (package / "nova.override.toml").write_text(
+        "\n".join(overrides) + "\n", encoding="utf-8"
+    )
+
+
 def prepare_application(root, package):
     app = root / "app"
     (app / "src").mkdir(parents=True)
@@ -138,11 +160,23 @@ def run_command(command, directory, env, evidence, phase, timeout):
 
 def check_rejection(probe, diagnostics, module):
     codes = ERROR.findall(diagnostics)
+    if probe.startswith("d530-"):
+        code = "E_UNDECLARED_TRANSITIVE_EFFECT"
+        effects = re.findall(
+            rf"\[{code}\] call to `serve_once` requires effect `([^`]+)`",
+            diagnostics,
+        )
+        if codes != [code, code] or sorted(effects) != ["SpClock", "SpDb"]:
+            raise ValueError(f"Expected both missing effects at serve_once, got {codes} with {effects}")
+        return len(effects)
     if "-missing-" in probe or probe.startswith("missing-"):
         effect = probe.rsplit("-", 1)[1]
         count = 6 if probe.startswith("missing-") else 1
         code = "E_UNDECLARED_TRANSITIVE_EFFECT"
         detail = rf"\[{code}\].*requires effect `{effect}`"
+    elif probe.startswith("d493-"):
+        count, code = 1, "E_FIBER_UNSAFE_CALL"
+        detail = rf"\[{code}\].*Exclusive.*D493"
     elif probe == "fiber-capture":
         count, code = 1, "E_FIBER_UNSAFE_CALL"
         detail = rf"\[{code}\].*Exclusive"
@@ -218,19 +252,27 @@ def main():
         parser.add_argument(f"--{name}", type=lambda path: Path(path).resolve(), required=True)
     deps = parser.add_mutually_exclusive_group(required=True)
     deps.add_argument("--snapshot", type=Path, help="Section 8 ZIP with migrated dependencies")
+    deps.add_argument("--dependency-archives", type=Path, help="Directory with http.zip, compress.zip and tls.zip from the trusted pinned Git checkouts")
     deps.add_argument("--official-lock", action="store_true", help="Use the Polaris commit’s tracked manifest and lock directly")
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--polaris-ref", help="Polaris commit with the public routes API")
     source.add_argument("--probe-archive", type=Path, help="Early preview overlay from generic-new-results")
-    parser.add_argument("--overlay-commit", action="append", default=[], help="Apply a source commit to the temporary Polaris package")
-    parser.add_argument("--case", action="append", choices=CASES)
+    parser.add_argument("--overlay-commit", action="append", default=[], help="Apply a source commit to the temporary Polaris package using snapshot or Git archive dependencies")
+    parser.add_argument(
+        "--release-gates", action="store_true",
+        help="Run the separate release-blocking D530 and D493 gates",
+    )
+    parser.add_argument("--case", action="append", choices=CASES + RELEASE_GATES)
     parser.add_argument("--mode", action="append", choices=("dev", "release"))
     parser.add_argument("--toolchain", choices=("auto", "clang", "msvc", "gcc"), default="auto")
     args = parser.parse_args()
-    if args.official_lock and not args.polaris_ref:
-        parser.error("--official-lock requires --polaris-ref")
+    if not args.snapshot and not args.polaris_ref:
+        parser.error("--official-lock and --dependency-archives require --polaris-ref")
     if args.overlay_commit and (args.official_lock or not args.polaris_ref):
-        parser.error("--overlay-commit requires --snapshot and --polaris-ref")
+        parser.error("--overlay-commit requires --polaris-ref with --snapshot or --dependency-archives")
+    lane = RELEASE_GATES if args.release_gates else CASES
+    if args.case and any(probe not in lane for probe in args.case):
+        parser.error("--case must belong to the selected lane")
     args.out.mkdir(parents=True, exist_ok=False)
     env = dict(os.environ, NO_COLOR="1")
     failures = 0
@@ -239,14 +281,21 @@ def main():
         root = Path(path)
         package = root / "polaris"
         revision = prepare_package(args, package)
+        if args.dependency_archives:
+            stage_dependency_archives(args.dependency_archives, package)
         app = package if args.official_lock else prepare_application(root, package)
         lock = package / "nova.lock.toml"
         original_lock = lock.read_bytes()
         version = subprocess.check_output([str(args.nova), "--version"], cwd=args.nova_root, text=True).strip()
         with (args.out / "counts.log").open("w", encoding="utf-8") as summary:
             dependency_source = "tracked lock" if args.official_lock else "snapshot overrides"
+            if args.dependency_archives:
+                dependency_source = "git archive overrides (" + ", ".join(
+                    f"{name}={revision}" for name, revision in DEPENDENCY_PINS.items()
+                ) + ")"
             binary_sha = hashlib.sha256(args.nova.read_bytes()).hexdigest()
             for info in (
+                "Lane: release-blocking D530/D493" if args.release_gates else "Lane: preliminary section 8",
                 f"Polaris: {revision}", f"Dependencies: {dependency_source}",
                 f"Oracle: {args.nova} ({version})", f"Oracle SHA-256: {binary_sha}",
                 f"Toolchain: {args.toolchain}",
@@ -254,7 +303,7 @@ def main():
             ):
                 print(info, file=summary, flush=True)
             for mode in args.mode or ("dev", "release"):
-                for probe in args.case or CASES:
+                for probe in args.case or lane:
                     evidence = args.out / f"{mode}-{probe}"
                     try:
                         result = run_case(args, env, app, mode, probe, evidence)
@@ -264,7 +313,7 @@ def main():
                     line = f"{mode} {probe} {result}"
                     print(line, flush=True)
                     print(line, file=summary, flush=True)
-            if args.official_lock and lock.read_bytes() != original_lock:
+            if lock.read_bytes() != original_lock:
                 failures += 1
                 print("FAIL Oracle changed the tracked lock in the staged package", file=summary)
     return int(failures > 0)
