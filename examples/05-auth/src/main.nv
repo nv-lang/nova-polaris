@@ -41,9 +41,11 @@ fn mint_token(sub str) -> str {
     Jwt.encode_hs256(jwt_secret(), JsonValue.object(fields))
 }
 
-fn build_router() Time Random -> Router {
+fn build_router() -> Router[Time Random] {
     ro auth = JwtAuth.new(jwt_secret())
 
+    // Both nested routers share the parent row. JWT verification uses Time
+    // and session ID generation uses Random during request handling.
     // session: a fresh session id + Set-Cookie on the first hit, the
     // same id (no new Set-Cookie) on every request that echoes the cookie
     // back. Store is now an ambient `SessionStore` effect (222.20 волна B,
@@ -51,7 +53,7 @@ fn build_router() Time Random -> Router {
     // whole `serve_router` call below) — no longer a value threaded through
     // `.use()`.
     ro cfg = SessionConfig.new().with_cookie_name("sess")
-    ro sess_r = Router.new()
+    ro sess_r = Router[Time Random].new()
         .use(session(cfg))
         .get("/whoami", fn(req ServerRequest) -> ServerResponse {
             ro sid = req.param("session_id") ?? "?"
@@ -59,7 +61,7 @@ fn build_router() Time Random -> Router {
         })!!
 
     // ── private zone: every route nested here requires a valid JWT ──────
-    ro priv_r = Router.new()
+    ro priv_r = Router[Time Random].new()
         .use(require_jwt(auth))
         .get("/me", fn(req ServerRequest) -> ServerResponse {
             match auth.claims_at[AuthClaims](req, demo_now()) {
@@ -76,7 +78,7 @@ fn build_router() Time Random -> Router {
     // BasicAuth: decode `Authorization: Basic base64(user:pass)` by hand —
     // no middleware needed, just the extractor.
     // Bearer: read the raw token, no verification (contrast with /private below).
-    Router.new()
+    Router[Time Random].new()
         .get("/public", fn(req ServerRequest) -> ServerResponse =>
             ServerResponse.text(StatusCode.OK, "public"))!!
         .get("/login/{user}", fn(req ServerRequest) -> ServerResponse {

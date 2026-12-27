@@ -21,7 +21,7 @@ fn static_config() -> Static {
 }
 
 fn build_router() -> Router =>
-    Router.new()
+    Router[()].new()
         // Root: no {*path} capture is available at "/" itself, so the index
         // file is served by calling `serve_path` directly with an empty path —
         // the same fallback `static_handler` performs internally for a

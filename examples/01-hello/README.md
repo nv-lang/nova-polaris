@@ -1,6 +1,6 @@
 # 01 — hello
 
-The smallest possible Polaris server: `Router.new()`, one `.get()`, serve.
+The smallest possible Polaris server: `Router[()].new()`, one `.get()`, serve.
 Ten lines to a working HTTP endpoint.
 
 By way of: axum's own `hello-world` example, Express's `app.get('/', ...)`.

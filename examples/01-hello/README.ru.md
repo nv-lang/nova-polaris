@@ -1,6 +1,6 @@
 # 01 — hello
 
-Минимально возможный сервер на Polaris: `Router.new()`, один `.get()`, serve.
+Минимально возможный сервер на Polaris: `Router[()].new()`, один `.get()`, serve.
 Десять строк до рабочего HTTP-эндпоинта.
 
 По мотивам: собственный `hello-world` из axum, `app.get('/', ...)` из Express.

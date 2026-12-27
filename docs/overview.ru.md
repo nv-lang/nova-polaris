@@ -35,7 +35,7 @@ Axum стоит поверх `hyper` так же, как Polaris стоит по
 
 ```nova
 test "overview: minimal handler, routed and served without a socket" {
-    mut app = Router.new()
+    mut app = Router[()].new()
     app.get("/hello/{name}", fn(req ServerRequest) -> ServerResponse {
         ro name = req.param("name") ?? "world"
         ServerResponse.text(StatusCode.OK, "hello, ${name}")
@@ -59,7 +59,7 @@ test "overview: minimal handler, routed and served without a socket" {
 
 ```nova
 fn overview_main() Net Time Detach -> () {
-    mut app = Router.new()
+    mut app = Router[()].new()
     app.get("/hello/{name}", fn(req ServerRequest) -> ServerResponse {
         ro name = req.param("name") ?? "world"
         ServerResponse.text(StatusCode.OK, "hello, ${name}")

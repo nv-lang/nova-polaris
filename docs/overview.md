@@ -33,7 +33,7 @@ core owns bytes-on-the-wire, Polaris owns routing/handlers/middleware/serving.
 
 ```nova
 test "overview: minimal handler, routed and served without a socket" {
-    mut app = Router.new()
+    mut app = Router[()].new()
     app.get("/hello/{name}", fn(req ServerRequest) -> ServerResponse {
         ro name = req.param("name") ?? "world"
         ServerResponse.text(StatusCode.OK, "hello, ${name}")
@@ -57,7 +57,7 @@ A real process instead binds a `TcpListener` and calls `polaris.serve.serve_rout
 
 ```nova
 fn overview_main() Net Time Detach -> () {
-    mut app = Router.new()
+    mut app = Router[()].new()
     app.get("/hello/{name}", fn(req ServerRequest) -> ServerResponse {
         ro name = req.param("name") ?? "world"
         ServerResponse.text(StatusCode.OK, "hello, ${name}")

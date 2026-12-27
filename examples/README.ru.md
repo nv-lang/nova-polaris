@@ -12,7 +12,7 @@
 
 | # | Пример | Показывает | По мотивам |
 |---|---|---|---|
-| [01](01-hello/) | `hello` | `Router.new` + один `get` + serve | axum `hello-world`, Express hello |
+| [01](01-hello/) | `hello` | `Router[()].new` + один `get` + serve | axum `hello-world`, Express hello |
 | [02](02-routing/) | `routing` | `{name}`/`{*rest}`, `MethodRouter`, `nest`, fallback-404, конфликты путей | axum routing example, chi routing |
 | [03](03-json-api/) | `json-api` | REST CRUD (todo в памяти): `req.json[T]`, `ServerResponse.json`, `#impl(Serialize/Deserialize)` | axum `todos`, туториал FastAPI |
 | [04](04-middleware/) | `middleware` | свой `middleware(fn(req, next))`, `@then`, порядок layers, log+ratelimit | axum tower-middleware showcase, цепочка middleware Express |

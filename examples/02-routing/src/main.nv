@@ -5,7 +5,7 @@
 
 module main
 
-import polaris.{Router, MethodRouter, ServerRequest, ServerResponse, get, post}
+import polaris.{RouteTable, Router, ServerRequest, ServerResponse, StaticHttp, get, routes}
 import polaris.net.{ServerPolicy}
 import polaris.serve.{serve_router}
 import polaris.{StatusCode}
@@ -26,6 +26,7 @@ fn files_handler(req ServerRequest) -> ServerResponse {
 
 // `nest`-ed under /api below — same handler, reachable at both /widgets/{id}
 // (this router alone) and /api/widgets/{id} (once nested).
+#static_http(path: "/widgets/{id}")
 fn widget_handler(req ServerRequest) -> ServerResponse {
     ro id = req.param("id") ?? "?"
     ServerResponse.text(StatusCode.OK, "widget ${id}")
@@ -35,11 +36,10 @@ fn build_router() Io -> Router {
     mut guarded = get(fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "guarded ok"))
     guarded.fallback(fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.METHOD_NOT_ALLOWED, "custom 405: guarded"))
 
-    ro api = Router.new()
-        .get("/widgets/{id}", widget_handler)!!
-        .route("/guarded", guarded)!!
+    mut api RouteTable[()] = routes(widget_handler)
+    api.route("/guarded", guarded)!!
 
-    ro top = Router.new()
+    ro top = Router[()].new()
         .get("/users/{id}", user_handler)!!
         .get("/files/{*path}", files_handler)!!
         .route("/widgets",

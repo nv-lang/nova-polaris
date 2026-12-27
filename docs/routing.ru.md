@@ -4,8 +4,8 @@
 
 `Router` — сегмент-trie (Axum-класса): литеральные сегменты, `{name}`-параметры
 и `{*rest}`-catch-all, сопоставляемые по структурному приоритету — **не** по
-порядку регистрации. Сама регистрация — fallible: конфликтующий route — это
-типизированный `Result`, никогда не паника.
+порядку регистрации. При регистрации во время выполнения конфликт даёт
+типизированный `Result`.
 
 Дизайн: [Plan 222.1](https://github.com/nv-lang/nova/blob/main/docs/plans/222.1-router-from-scratch.md)
 (репа nova). Исходник: [`src/server_router.nv`](../src/server_router.nv).
@@ -15,6 +15,7 @@
 ## Содержание
 
 - [Регистрация route](#регистрация-route)
+- [Статические таблицы маршрутов](#статические-таблицы-маршрутов)
 - [Две формы регистрации: statement и chain](#две-формы-регистрации-statement-и-chain)
 - [Шаблоны путей](#шаблоны-путей)
 - [`MethodRouter`: композиция методов на одном пути](#methodrouter-композиция-методов-на-одном-пути)
@@ -28,9 +29,14 @@
 
 ## Регистрация route
 
+`Router[()].new()` создаёт маршрутизатор с пустой строкой эффектов запроса.
+В `Router[E].new()` и `MethodRouter[E].new()` укажите строку эффектов
+обработчиков. Строку можно задать и типом переменной, например
+`mut router Router[()] = Router.new()`.
+
 ```nova
 test "routing: statement-form registration with !!" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/health", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "ok"))!!
     ro wire = serve_once(r, get_req("/health"))
     assert(status_line(wire) == "HTTP/1.1 200 OK")
@@ -48,6 +54,27 @@ fn-типом, не алиас): `r.get(path, fn(req ServerRequest) -> ServerRes
 не требует оборачивающего вызова. Значение `Handler` вызывается напрямую
 (`h(req)`) — см. [handlers-response.md](handlers-response.ru.md#handler).
 
+## Статические таблицы маршрутов
+
+Импортируйте `StaticHttp` и `routes`, чтобы собрать таблицу из именованных
+обработчиков. Метод по умолчанию — `Method.Get`.
+
+```nova
+import polaris.{RouteTable, ServerRequest, ServerResponse, StaticHttp, routes}
+
+#static_http(path: "/health")
+fn health(req ServerRequest) -> ServerResponse =>
+    ServerResponse.text(200, "ok")
+
+fn app() -> RouteTable[()] => routes(health)
+```
+
+Строка эффектов `RouteTable` объединяет эффекты всех обработчиков.
+`routes` отклоняет повторяющиеся пары метода и пути на этапе компиляции.
+Дерево проверяет шаблоны при построении таблицы. Недопустимые или
+конфликтующие шаблоны вызывают панику. Статическую таблицу можно расширять
+обычными вызовами регистрации, как в [примере 02](../examples/02-routing).
+
 ## Две формы регистрации: statement и chain
 
 Поскольку payload у `Ok` — сам маршрутизатор, регистрация компонуется двумя
@@ -55,7 +82,7 @@ fn-типом, не алиас): `r.get(path, fn(req ServerRequest) -> ServerRes
 
 ```nova
 fn chained_routes() -> Result[Router, HttpError] {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/a", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "a"))?
      .post("/b", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "b"))
 }
@@ -64,7 +91,7 @@ test "routing: ?-chain inside a Result-returning fn, and !!-chain on an rvalue" 
     ro r1 = chained_routes()!!
     assert(status_line(serve_once(r1, get_req("/a"))) == "HTTP/1.1 200 OK")
 
-    ro r2 = Router.new()
+    ro r2 = Router[()].new()
         .get("/x", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "x"))!!
         .post("/y", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "y"))!!
     assert(status_line(serve_once(r2, post_req("/y", ""))) == "HTTP/1.1 200 OK")
@@ -77,7 +104,7 @@ test "routing: ?-chain inside a Result-returning fn, and !!-chain on an rvalue" 
 - **`?`-chain** — внутри функции, которая сама возвращает
   `Result[Router, HttpError]`, регистрации цепляются через `?`, и первая же
   ошибка коротко замыкает всю функцию.
-- **Fluent `!!`-chain на rvalue** — `Router.new().get(..)!!.post(..)!!` —
+- **Fluent `!!`-chain на rvalue** — `Router[()].new().get(..)!!.post(..)!!` —
   удобно для определения маршрутизатора одним выражением (таблица-константа в
   начале модуля).
 
@@ -88,7 +115,7 @@ test "routing: ?-chain inside a Result-returning fn, and !!-chain on an rvalue" 
 
 ```nova
 test "routing: {name} path params and {*rest} catch-all" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/users/{id}", fn(req ServerRequest) -> ServerResponse {
         ro id = req.param("id") ?? "?"
         ServerResponse.text(StatusCode.OK, "id=${id}")
@@ -118,7 +145,7 @@ test "routing: {name} path params and {*rest} catch-all" {
 
 ```nova
 test "routing: MethodRouter composes get(h).post(h2) on one path, 405+Allow otherwise" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.route("/widgets",
         get(fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "list"))
             .post(fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.CREATED, "made")))!!
@@ -147,13 +174,13 @@ test "routing: MethodRouter composes get(h).post(h2) on one path, 405+Allow othe
 
 ```nova
 test "routing: nest merges a sub-router's routes under a prefix" {
-    mut api = Router.new()
+    mut api = Router[()].new()
     api.get("/widgets/{id}", fn(req ServerRequest) -> ServerResponse {
         ro id = req.param("id") ?? "?"
         ServerResponse.text(StatusCode.OK, "widget ${id}")
     })!!
 
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.nest("/api", api)!!
     assert(wire_str(serve_once(r, get_req("/api/widgets/9"))).contains("widget 9"))
 }
@@ -171,7 +198,7 @@ test "routing: nest merges a sub-router's routes under a prefix" {
 
 ```nova
 test "routing: Router.fallback (global 404) vs MethodRouter.fallback (per-route 405)" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.fallback(fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.NOT_FOUND, "custom 404"))
     mut mr = get(fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "ok"))
     mr.fallback(fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.METHOD_NOT_ALLOWED, "custom 405"))
@@ -197,7 +224,7 @@ test "routing: Router.fallback (global 404) vs MethodRouter.fallback (per-route 
 
 ```nova
 test "routing: a duplicate/conflicting route registration is a typed Err, not a panic" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/dup", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "first"))!!
     ro second = r.route("/dup", get(fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "second")))
     assert(match second { Err(_) => true, Ok(_) => false })

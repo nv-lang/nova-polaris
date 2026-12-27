@@ -28,7 +28,7 @@
 
 ```nova
 test "auth: Bearer extractor — token in, 401 out on a missing/wrong-scheme header" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/who", fn(req ServerRequest) -> ServerResponse {
         match Bearer.from_request(req) {
             Ok(b)  => ServerResponse.text(StatusCode.OK, "tok=${b.token()}")
@@ -50,7 +50,7 @@ test "auth: Bearer extractor — token in, 401 out on a missing/wrong-scheme hea
 
 ```nova
 test "auth: BasicAuth extractor decodes user:pass" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/basic", fn(req ServerRequest) -> ServerResponse {
         match BasicAuth.from_request(req) {
             Ok(a)  => ServerResponse.text(StatusCode.OK, "u=${a.user()}")
@@ -78,7 +78,7 @@ test "auth: require_jwt middleware guard + JwtAuth.claims_at[T] inside the handl
     with Time = th.fixed_ms(1_500_000_000) {
         ro secret = "sample-secret".bytes()
         ro auth = JwtAuth.new(secret)
-        mut r = Router.new()
+        mut r = Router[Time].new()
         r.use(require_jwt(auth))
         r.get("/me", fn(req ServerRequest) -> ServerResponse {
             match auth.claims_at[AuthClaims](req, 1_500_000_000) {
@@ -94,7 +94,7 @@ test "auth: require_jwt middleware guard + JwtAuth.claims_at[T] inside the handl
 `JwtAuth.new(secret)` строит HS256-верификатор. Два способа применения,
 которые компонуются, а не мешают друг другу:
 
-- `require_jwt(auth) Time -> Middleware` — проверка в виде промежуточного
+- `require_jwt(auth)` возвращает `Middleware[Time]`. Проверка выполняется в виде промежуточного
   обработчика: отклоняет любой запрос, чей `Authorization: Bearer` не
   прошёл проверку подписи или `exp`/`nbf`, с `401` +
   `WWW-Authenticate: Bearer`; проверенные запросы пропускает без изменений.
@@ -119,7 +119,7 @@ test "auth: require_jwt middleware guard + JwtAuth.claims_at[T] inside the handl
 
 ```nova
 test "auth: CookieJar + Set-Cookie round-trip" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/set", fn(req ServerRequest) -> ServerResponse {
         ro c = "sid=xyz; Path=/; Max-Age=60; Secure; HttpOnly; SameSite=Lax".to_setcookie()!!
         mut resp = ServerResponse.text(StatusCode.OK, "ok")
@@ -152,7 +152,7 @@ test "auth: CookieJar + Set-Cookie round-trip" {
 test "auth: session assigns + persists a session id via cookie" {
     with Time = th.fixed_ms(1_000), Random = th.seeded(7), SessionStore = memory_session_store(60_000) {
         ro cfg = SessionConfig.new().with_cookie_name("sess")
-        mut r = Router.new()
+        mut r = Router[Random].new()
         r.use(session(cfg))
         r.get("/s", fn(req ServerRequest) -> ServerResponse {
             ro sid = req.param("session_id") ?? "?"
@@ -168,7 +168,7 @@ test "auth: session assigns + persists a session id via cookie" {
 }
 ```
 
-`session(cfg) Random -> Middleware` гарантирует, что каждый запрос
+`session(cfg)` возвращает `Middleware[Random]` и гарантирует, что каждый запрос
 доходит до обработчика со значением `session_id`, доступным **по каналу
 path-параметров** — читайте через `req.param("session_id")`, тем же
 каналом, что используют `{name}`-сегменты пути. Запрос без cookie сессии

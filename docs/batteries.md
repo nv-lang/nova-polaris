@@ -30,7 +30,7 @@ Source: [`src/middleware/cors.nv`](../src/middleware/cors.nv),
 test "batteries: cors — preflight answered 204, simple request decorated" {
     mut c = Cors.new()
     c.allow_origin("https://app.example")
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.use(cors(c))
     r.get("/x", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "ok"))!!
 
@@ -62,7 +62,7 @@ combination is always a caller bug (D325), never live network input.
 
 ```nova
 test "batteries: compress — gzip only above min_size and when the client accepts it" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.use(compression())
     consume sb = StringBuilder.new()
     mut i = 0
@@ -100,7 +100,7 @@ test "batteries: log — one line per request, X-Request-Id propagated" {
     mut lines []str = []
     ro cfg = AccessLog.new()
     with Time = th.fixed_ms(0), Log = capture_log(lines) {
-        mut r = Router.new()
+        mut r = Router[()].new()
         r.use(logger(cfg))
         r.get("/x", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "ok"))!!
         ro resp = route_once(r, get_req("/x"))
@@ -136,7 +136,7 @@ into the same `with Time = ..., Log = ... { ... }` block freely.
 ```nova
 test "batteries: ratelimit — burst within capacity passes, then 429 + Retry-After" {
     with Time = th.fixed_ms(0) {
-        mut r = Router.new()
+        mut r = Router[()].new()
         r.use(ratelimit(1, 1.0))
         r.get("/x", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "ok"))!!
         assert(route_once(r, get_req("/x")).status_code() == 200)

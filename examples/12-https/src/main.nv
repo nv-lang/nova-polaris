@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // Polaris example 12 — https: TLS termination in front of a `Router`.
 //
-// Same `Router.new()` + one `.get()` shape as `01-hello` — the only new
+// Same `Router[()].new()` + one `.get()` shape as `01-hello` — the only new
 // piece is `polaris.serve.serve_tls` in place of `serve_router`: it takes a
 // `tls.ServerConfig` (cert + key PEM bytes) alongside the listen address
 // and `Router`, TLS-handshakes EACH accepted connection before ever
@@ -26,7 +26,7 @@ fn server_cert() -> []u8 => embed("../certs/localhost_cert.pem")
 fn server_key() -> []u8 => embed("../certs/localhost_key.pem")
 
 fn build_router() -> Router =>
-    Router.new()
+    Router[()].new()
     .get("/", fn(req ServerRequest) -> ServerResponse =>
         ServerResponse.text(StatusCode.OK, "hello, world -- over HTTPS"))!!
 

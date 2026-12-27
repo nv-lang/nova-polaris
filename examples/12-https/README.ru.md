@@ -1,6 +1,6 @@
 # 12 — https
 
-TLS-терминация перед `Router`: та же форма `Router.new()` + один `.get()`,
+TLS-терминация перед `Router`: та же форма `Router[()].new()` + один `.get()`,
 что в [`01-hello`](../01-hello/), но вместо `serve_router` —
 `polaris.serve.serve_tls`: самоподписанный `localhost`-серт, один
 hello-роут, всё поверх HTTPS.

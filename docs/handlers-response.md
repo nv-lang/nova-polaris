@@ -46,7 +46,7 @@ function — the same shape as Go's `http.HandlerFunc`.
 
 ```nova
 test "handlers-response: ServerRequest accessors — param/query_param/header/body_bytes" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.post("/echo/{tag}", fn(req ServerRequest) -> ServerResponse {
         ro tag = req.param("tag") ?? "?"
         ro q = req.query_param("q") ?? "?"
@@ -205,7 +205,7 @@ type WidgetQuery value { ro q str }
 type Widget value { ro name str }
 
 test "handlers-response: typed extractors — PathParam/Query/Json via FromRequest" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.post("/widgets/{id}", fn(req ServerRequest) -> ServerResponse {
         match PathParam[WidgetId].from_request(req) {
             Ok(p) => match Query[WidgetQuery].from_request(req) {
@@ -241,7 +241,7 @@ The three extractors that never fail on well-formed input:
 
 ```nova
 test "handlers-response: Bytes/Text/Headers extractors never fail on well-formed input" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.post("/raw", fn(req ServerRequest) -> ServerResponse {
         ro n = Bytes.from_request(req)!!.data().len()
         ro t = Text.from_request(req)!!.data()
@@ -265,7 +265,7 @@ UTF-8.
 
 ```nova
 test "handlers-response: multipart/form-data — fields and file uploads" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.post("/upload", fn(req ServerRequest) -> ServerResponse {
         match Multipart.from_request(req) {
             Ok(mp) => {

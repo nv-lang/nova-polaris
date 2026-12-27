@@ -30,11 +30,11 @@ fn tag_layer(tag str) -> Middleware {
 }
 
 fn build_router() Time -> Router {
-    ro r2 = Router.new()
+    ro r2 = Router[()].new()
         .use(tag_layer("C").then(tag_layer("D")))
         .get("/y", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "base"))!!
 
-    ro r3 = Router.new()
+    ro r3 = Router[()].new()
         .use(ratelimit(2, 1.0))
         .get("/limited", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "ok"))!!
 
@@ -45,7 +45,7 @@ fn build_router() Time -> Router {
     // @then composes two middlewares into ONE — same net effect as two
     // separate .use() calls, useful as a reusable stack.
     // ratelimit: a small burst, then 429 + Retry-After — try it twice fast.
-    Router.new()
+    Router[()].new()
         .use(logger(AccessLog.new()))
         .use(tag_layer("A"))
         .use(tag_layer("B"))

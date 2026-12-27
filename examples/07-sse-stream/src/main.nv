@@ -37,7 +37,7 @@ fn ticker(remaining int) -> StreamBody {
 }
 
 fn build_router() -> Router =>
-    Router.new()
+    Router[()].new()
         .get("/events", fn(req ServerRequest) -> ServerResponse =>
             ServerResponse.sse(ticker(5)))!!
         .get("/health", fn(req ServerRequest) -> ServerResponse =>

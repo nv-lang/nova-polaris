@@ -89,7 +89,7 @@ fn lookup(id str) -> Result[str, HttpError] {
 }
 
 test "errors: a plain Result[T, HttpError] helper composes into a handler via the blanket" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/items/{id}", fn(req ServerRequest) -> ServerResponse =>
         lookup(req.param("id") ?? "").into_response())!!
 

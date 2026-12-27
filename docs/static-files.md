@@ -32,7 +32,7 @@ fn static_fixture() -> EmbeddedDir =>
     ])
 
 test "static-files: serve embedded assets — mime, ETag, index resolution, 404" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     // static_handler(fs, cfg, param):
     //   fs    — the file source (EmbeddedDir here; DirFs for live-reload dev)
     //   cfg   — Static config; Static.new() = defaults (index.html, no Cache-Control)
@@ -50,7 +50,7 @@ test "static-files: serve embedded assets — mime, ETag, index resolution, 404"
 
     // empty {*path} can't come through the router (no request maps to it) —
     // call serve_path directly to serve the index file, same as static_handler does.
-    mut r2 = Router.new()
+    mut r2 = Router[()].new()
     r2.get("/", fn(req ServerRequest) -> ServerResponse =>
         serve_path(static_fixture(), Static.new(), "", req))!!
     ro idx = route_once(r2, get_req("/"))

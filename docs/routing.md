@@ -4,7 +4,7 @@
 
 `Router` is a segment-trie (Axum-class): literal segments, `{name}` params,
 and a `{*rest}` catch-all, matched by structural precedence — **not**
-registration order. Registration itself is fallible: a conflicting route is
+registration order. Runtime registration is fallible: a conflicting route is
 a typed `Result`, never a panic.
 
 Spec/design: [Plan 222.1](https://github.com/nv-lang/nova/blob/main/docs/plans/222.1-router-from-scratch.md)
@@ -15,6 +15,7 @@ Spec/design: [Plan 222.1](https://github.com/nv-lang/nova/blob/main/docs/plans/2
 ## Contents
 
 - [Registering a route](#registering-a-route)
+- [Static route tables](#static-route-tables)
 - [Two registration forms: statement and chain](#two-registration-forms-statement-and-chain)
 - [Path patterns](#path-patterns)
 - [`MethodRouter`: composing methods on one path](#methodrouter-composing-methods-on-one-path)
@@ -28,9 +29,14 @@ Spec/design: [Plan 222.1](https://github.com/nv-lang/nova/blob/main/docs/plans/2
 
 ## Registering a route
 
+`Router[()].new()` creates a router with an empty request effect row.
+Use `Router[E].new()` and `MethodRouter[E].new()` with the row required by
+your handlers. A typed binding can also supply the row, for example
+`mut router Router[()] = Router.new()`.
+
 ```nova
 test "routing: statement-form registration with !!" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/health", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "ok"))!!
     ro wire = serve_once(r, get_req("/health"))
     assert(status_line(wire) == "HTTP/1.1 200 OK")
@@ -48,13 +54,34 @@ over the fn type, not an alias): `r.get(path, fn(req ServerRequest) -> ServerRes
 needs no wrapper call. A `Handler` value itself is called directly
 (`h(req)`) — see [handlers-response.md](handlers-response.md#handler).
 
+## Static route tables
+
+Import `StaticHttp` and `routes` to build a table from named handlers.
+The method defaults to `Method.Get`.
+
+```nova
+import polaris.{RouteTable, ServerRequest, ServerResponse, StaticHttp, routes}
+
+#static_http(path: "/health")
+fn health(req ServerRequest) -> ServerResponse =>
+    ServerResponse.text(200, "ok")
+
+fn app() -> RouteTable[()] => routes(health)
+```
+
+`routes` returns a `RouteTable` whose effect row is the union of the handlers'
+rows. It rejects duplicate method and path pairs at compile time. The trie
+validates path patterns at construction time, where invalid or conflicting
+patterns panic. You can extend a static table with ordinary registration
+calls, as in [example 02](../examples/02-routing).
+
 ## Two registration forms: statement and chain
 
 Because `Ok`'s payload is the router, registration composes two ways:
 
 ```nova
 fn chained_routes() -> Result[Router, HttpError] {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/a", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "a"))?
      .post("/b", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "b"))
 }
@@ -63,7 +90,7 @@ test "routing: ?-chain inside a Result-returning fn, and !!-chain on an rvalue" 
     ro r1 = chained_routes()!!
     assert(status_line(serve_once(r1, get_req("/a"))) == "HTTP/1.1 200 OK")
 
-    ro r2 = Router.new()
+    ro r2 = Router[()].new()
         .get("/x", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "x"))!!
         .post("/y", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "y"))!!
     assert(status_line(serve_once(r2, post_req("/y", ""))) == "HTTP/1.1 200 OK")
@@ -75,7 +102,7 @@ test "routing: ?-chain inside a Result-returning fn, and !!-chain on an rvalue" 
 - **`?`-chain** — inside a function that itself returns `Result[Router, HttpError]`,
   chain registrations with `?` and let the first failure short-circuit the
   whole function.
-- **Fluent `!!`-chain on an rvalue** — `Router.new().get(..)!!.post(..)!!` —
+- **Fluent `!!`-chain on an rvalue** — `Router[()].new().get(..)!!.post(..)!!` —
   useful for a one-expression router definition (a `const`-like table at the
   top of a module).
 
@@ -86,7 +113,7 @@ whichever reads best at the call site.
 
 ```nova
 test "routing: {name} path params and {*rest} catch-all" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/users/{id}", fn(req ServerRequest) -> ServerResponse {
         ro id = req.param("id") ?? "?"
         ServerResponse.text(StatusCode.OK, "id=${id}")
@@ -115,7 +142,7 @@ test "routing: {name} path params and {*rest} catch-all" {
 
 ```nova
 test "routing: MethodRouter composes get(h).post(h2) on one path, 405+Allow otherwise" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.route("/widgets",
         get(fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "list"))
             .post(fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.CREATED, "made")))!!
@@ -143,13 +170,13 @@ whatever *is* registered on that route — no extra code needed.
 
 ```nova
 test "routing: nest merges a sub-router's routes under a prefix" {
-    mut api = Router.new()
+    mut api = Router[()].new()
     api.get("/widgets/{id}", fn(req ServerRequest) -> ServerResponse {
         ro id = req.param("id") ?? "?"
         ServerResponse.text(StatusCode.OK, "widget ${id}")
     })!!
 
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.nest("/api", api)!!
     assert(wire_str(serve_once(r, get_req("/api/widgets/9"))).contains("widget 9"))
 }
@@ -167,7 +194,7 @@ interacts with `.use()`.
 
 ```nova
 test "routing: Router.fallback (global 404) vs MethodRouter.fallback (per-route 405)" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.fallback(fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.NOT_FOUND, "custom 404"))
     mut mr = get(fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "ok"))
     mr.fallback(fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.METHOD_NOT_ALLOWED, "custom 405"))
@@ -193,7 +220,7 @@ Neither is set by default: an unset `Router.@fallback` serves a plain
 
 ```nova
 test "routing: a duplicate/conflicting route registration is a typed Err, not a panic" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/dup", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "first"))!!
     ro second = r.route("/dup", get(fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "second")))
     assert(match second { Err(_) => true, Ok(_) => false })

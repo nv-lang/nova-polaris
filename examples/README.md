@@ -12,7 +12,7 @@ starting point.
 
 | # | Example | Shows | By way of |
 |---|---|---|---|
-| [01](01-hello/) | `hello` | `Router.new` + one `get` + serve | axum `hello-world`, Express hello |
+| [01](01-hello/) | `hello` | `Router[()].new` + one `get` + serve | axum `hello-world`, Express hello |
 | [02](02-routing/) | `routing` | `{name}`/`{*rest}`, `MethodRouter`, `nest`, fallback-404, path conflicts | axum routing example, chi routing |
 | [03](03-json-api/) | `json-api` | REST CRUD (in-memory todos): `req.json[T]`, `ServerResponse.json`, `#impl(Serialize/Deserialize)` | axum `todos`, FastAPI tutorial |
 | [04](04-middleware/) | `middleware` | custom `middleware(fn(req, next))`, `@then`, layer ordering, log+ratelimit | axum tower-middleware showcase, Express middleware chain |

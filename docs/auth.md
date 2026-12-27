@@ -27,7 +27,7 @@ Source: [`src/auth.nv`](../src/auth.nv).
 
 ```nova
 test "auth: Bearer extractor — token in, 401 out on a missing/wrong-scheme header" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/who", fn(req ServerRequest) -> ServerResponse {
         match Bearer.from_request(req) {
             Ok(b)  => ServerResponse.text(StatusCode.OK, "tok=${b.token()}")
@@ -49,7 +49,7 @@ it).
 
 ```nova
 test "auth: BasicAuth extractor decodes user:pass" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/basic", fn(req ServerRequest) -> ServerResponse {
         match BasicAuth.from_request(req) {
             Ok(a)  => ServerResponse.text(StatusCode.OK, "u=${a.user()}")
@@ -77,7 +77,7 @@ test "auth: require_jwt middleware guard + JwtAuth.claims_at[T] inside the handl
     with Time = th.fixed_ms(1_500_000_000) {
         ro secret = "sample-secret".bytes()
         ro auth = JwtAuth.new(secret)
-        mut r = Router.new()
+        mut r = Router[Time].new()
         r.use(require_jwt(auth))
         r.get("/me", fn(req ServerRequest) -> ServerResponse {
             match auth.claims_at[AuthClaims](req, 1_500_000_000) {
@@ -93,7 +93,7 @@ test "auth: require_jwt middleware guard + JwtAuth.claims_at[T] inside the handl
 `JwtAuth.new(secret)` builds an HS256 verifier config. Two ways to use it,
 composing rather than fighting each other:
 
-- `require_jwt(auth) Time -> Middleware` — a **middleware** guard: rejects
+- `require_jwt(auth)` returns a `Middleware[Time]` guard. It rejects
   any request whose `Authorization: Bearer` token fails signature or
   `exp`/`nbf` validation with `401` + `WWW-Authenticate: Bearer`, passes
   verified requests through untouched. The clock comes from the `Time`
@@ -116,7 +116,7 @@ strict `T` would reject every real token with `UnknownField`.
 
 ```nova
 test "auth: CookieJar + Set-Cookie round-trip" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/set", fn(req ServerRequest) -> ServerResponse {
         ro c = "sid=xyz; Path=/; Max-Age=60; Secure; HttpOnly; SameSite=Lax".to_setcookie()!!
         mut resp = ServerResponse.text(StatusCode.OK, "ok")
@@ -149,7 +149,7 @@ response are legal and common — this is not `resp.header`, which replaces).
 test "auth: session assigns + persists a session id via cookie" {
     with Time = th.fixed_ms(1_000), Random = th.seeded(7), SessionStore = memory_session_store(60_000) {
         ro cfg = SessionConfig.new().with_cookie_name("sess")
-        mut r = Router.new()
+        mut r = Router[Random].new()
         r.use(session(cfg))
         r.get("/s", fn(req ServerRequest) -> ServerResponse {
             ro sid = req.param("session_id") ?? "?"
@@ -165,7 +165,7 @@ test "auth: session assigns + persists a session id via cookie" {
 }
 ```
 
-`session(cfg) Random -> Middleware` guarantees every request reaches
+`session(cfg)` returns `Middleware[Random]`. It guarantees every request reaches
 its handler with a `session_id` **path-param-style** value — read it with
 `req.param("session_id")`, the same channel `{name}` path segments use. A
 request with no session cookie gets a fresh id (16 random bytes,

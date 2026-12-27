@@ -83,7 +83,7 @@ type WidgetQuery value { ro q str }
 type Widget value { ro name str }
 
 test "handlers-response: typed extractors — PathParam/Query/Json via FromRequest" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.post("/widgets/{id}", fn(req ServerRequest) -> ServerResponse {
         match PathParam[WidgetId].from_request(req) {
             Ok(p) => match Query[WidgetQuery].from_request(req) {
@@ -212,7 +212,7 @@ fn add_note(req AddNoteReq) -> ServerResponse =>
     ServerResponse.text(StatusCode.OK, "id=${req.id.id} pinned=${req.opts.pinned} text=${req.note.text}")
 
 test "extractors: FromPath+FromQuery+FromBody bundle registered via bare-sugar post_typed_h; first Err short-circuits" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.post_typed_h[AddNoteReq]("/notes/{id}", add_note)!!
 
     ro body = "{\"text\":\"hi\"}"
@@ -252,7 +252,7 @@ export type TypedRoute value {
 
 ```nova
 test "extractors: TypedRoute + Router.@get_typed record shapes; Router.introspect() feeds openapi_handler" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get_typed("/notes/{id}", TypedRoute{
         handler: fn(req ServerRequest) -> ServerResponse {
             match PathParam[NoteIdParam].from_request(req) {
