@@ -607,6 +607,7 @@ type ConfigProvider { get fn() forbid Exclusive SameThread -> ServerConfig }
 
 fn accept_governed[E effects](consume listener TcpListener, tls_cfg Option[ServerConfig], current Option[ConfigProvider], handler fn([]u8) E forbid Exclusive SameThread MainThread -> ServerResponse, policy ServerPolicy, stop Option[CancelToken]) Net Time Detach E -> () {
     mut inflight = Semaphore.new(policy.max_inflight())
+    // The drain loop reads the same semaphore through a binding outside the detached closure.
     ro drain_inflight = inflight
     mut reject_log = RejectLog.new()
     // A caller that passed no token still gets the same code path: a fresh
