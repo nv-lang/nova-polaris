@@ -5,7 +5,7 @@ module polaris
 /// HTTP method and path for a named handler passed to `routes`.
 /// Static route keys use payload-free `Method` variants.
 #attr(fn)
-export type StaticHttp {
+export type Http {
     ro path str
     ro method Method = Method.Get
 }
@@ -13,31 +13,38 @@ export type StaticHttp {
 /// A router carrying the union of its static handlers' effects.
 export type RouteTable[E effects] alias Router[E]
 
-/// Build a router from named handlers annotated with `#static_http`.
+/// Build a router from named handlers annotated with `#http`.
 /// The compiler rejects duplicate (method, path) pairs. Path patterns still
 /// go through the router's runtime validation, and this builder panics if a
 /// pattern is invalid or conflicts with another pattern in the trie.
 export fn routes(funcs ...Handler[E]) -> RouteTable[funcs.effects] {
     funcs.require_unique { |f|
-        ro http = f.attrs.required[StaticHttp]
+        ro http = f.attrs.required[Http]
         (http.method, http.path)
     }
-    mut router = Router[funcs.effects].new()
+    mut path_indices = HashMap[str, int].new()
     mut paths []str = []
+    mut groups []MethodRouter[funcs.effects] = []
     for f in funcs {
-        ro route = f.attrs.required[StaticHttp]
-        if !(route.path in paths) {
-            // The trie accepts a single MethodRouter at each path.
-            mut methods = MethodRouter[funcs.effects].new()
-            for g in funcs {
-                ro candidate = g.attrs.required[StaticHttp]
-                if candidate.path == route.path {
-                    methods.add(candidate.method.str(), g)
-                }
+        ro route = f.attrs.required[Http]
+        ro index = match path_indices.get(route.path) {
+            Some(existing) => existing
+            None => {
+                ro next = paths.len()
+                ro _ = path_indices.insert(route.path, next)
+                paths.push(route.path)
+                groups.push(MethodRouter[funcs.effects].new())
+                next
             }
-            router.route(route.path, methods)!!
-            paths.push(route.path)
         }
+        mut methods = groups[index]
+        methods.add(route.method.str(), f)
+        groups[index] = methods
+    }
+
+    mut router = Router[funcs.effects].new()
+    for index in 0..paths.len() {
+        router.route(paths[index], groups[index])!!
     }
     router
 }
