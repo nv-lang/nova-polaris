@@ -55,8 +55,7 @@ export fn Static mut @cache_control(v str) -> @ { @cache_control = v }
 /// carries `Fs` (ambient default) when mono'd against `DirFs`.
 #stable(since: "0.1")
 export fn serve_path[F ReadFs](fs F, cfg Static, path str, req ServerRequest) -> ServerResponse {
-    ro rel0 = if path.starts_with("/") { path[1..path.byte_len()] } else { path }
-    ro rel = if rel0 == "" || rel0.ends_with("/") { "${rel0}${cfg.index}" } else { rel0 }
+    ro rel = resolve_static_path(cfg, path)
     match fs.read_file(rel) {
         Ok(data) => file_response(cfg, rel, data, req)
         Err(e)   => match e.kind {
@@ -81,6 +80,11 @@ export fn static_handler[F ReadFs](fs F, cfg Static, param str) -> Handler {
 }
 
 // ── internals ───────────────────────────────────────────────────────────────
+
+fn resolve_static_path(cfg Static, path str) -> str {
+    ro rel0 = if path.starts_with("/") { path[1..path.byte_len()] } else { path }
+    if rel0 == "" || rel0.ends_with("/") { "${rel0}${cfg.index}" } else { rel0 }
+}
 
 fn file_response(cfg Static, rel str, data []u8, req ServerRequest) -> ServerResponse {
     ro etag = etag_of(data)
