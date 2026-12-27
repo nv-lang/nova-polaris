@@ -38,7 +38,7 @@ fn hdr(resp ServerResponse, name str) -> str {
 }
 
 fn routed_resp(handler Handler, min_size int = 1024, level CompressLevel = CompressLevel.default()) -> Router {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.use(compression(min_size: min_size, level: level))
     r.get("/x", handler)!!
     r

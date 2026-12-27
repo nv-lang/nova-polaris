@@ -58,25 +58,25 @@ import std.time.duration
 /// Defaults: request-id ON, real-ip OFF. Log lines go through the ambient
 /// `Log` effect (`polaris.Log`, `log.nv`) — stdout by default, redirectable
 /// in tests via `with Log = capture_log(lines) { ... }`.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type AccessLog value priv {
     request_id bool
     real_ip    bool
 }
 
 /// Default config: request-id on, real-ip off.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn AccessLog.new() -> AccessLog =>
     { request_id: true, real_ip: false }
 
 /// Toggle `X-Request-Id` propagation/generation (default ON).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn AccessLog mut @request_id(on bool) -> @ { @request_id = on }
 
 /// Include the first `X-Forwarded-For` hop in the line (default OFF — the
 /// header is client-controlled; enable only behind a trusted proxy, chi
 /// `RealIP`'s own warning).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn AccessLog mut @real_ip(on bool) -> @ { @real_ip = on }
 
 /// Build the middleware. `Time` row: the per-request line measures elapsed
@@ -86,7 +86,7 @@ export fn AccessLog mut @real_ip(on bool) -> @ { @real_ip = on }
 /// per-request line is emitted through a raw `Log.info(...)` op inside
 /// `log_apply` (design note §0 Ф-C), which `--strict-effects` does not
 /// check.
-#stable(since = "0.1")
+#stable(since: "0.1")
 fn AccessLog @middleware() Time -> Middleware {
     ro cfg = @
     // Request-id counter — same shape as `ratelimit.nv`'s `mut table =
@@ -100,7 +100,7 @@ fn AccessLog @middleware() Time -> Middleware {
 }
 
 /// Convenience: `logger(AccessLog.new())` → ready `Middleware` (chi's name).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn logger(cfg AccessLog) Time -> Middleware => cfg.middleware()
 
 // ── internals ───────────────────────────────────────────────────────────────

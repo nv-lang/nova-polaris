@@ -38,7 +38,7 @@ test "MetricsRegistry: render_prometheus emits a TYPE line and the value per met
 test "metrics_routes: GET /metrics renders the registry as Prometheus text" {
     mut reg = MetricsRegistry.new()
     reg.record_counter("rejected_total", 7)
-    mut r = Router.new()
+    mut r = Router[()].new()
     r = metrics_routes(r, reg)!!
     ro wire = serve_once(r, "GET /metrics HTTP/1.1\r\nHost: x\r\n\r\n".bytes())
     ro s = unsafe { wire.to_str_unchecked() }

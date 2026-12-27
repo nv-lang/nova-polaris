@@ -21,7 +21,7 @@ import polaris.{Router, ServerRequest, ServerResponse, route_once}
 import polaris.net.{ServerPolicy, serve_connection}
 
 fn recover_routes() -> Router {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/health", fn(_req ServerRequest) -> ServerResponse => ServerResponse.text(200, "ok"))!!
     r.get("/boom", fn(_req ServerRequest) -> ServerResponse {
         // `[M-closure-panic-tail-expr-bigstruct-ret-mismatch]` (found writing

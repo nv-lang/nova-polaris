@@ -12,7 +12,7 @@ fn cert() -> []u8 => embed("../net/testdata/localhost_cert.pem")
 fn config() -> ServerConfig => ServerConfig.new(cert(), embed("../net/testdata/localhost_key.pem"))
 
 fn routes(hits AtomicIntCell) -> Router {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.post("/echo", fn(req ServerRequest) -> ServerResponse {
         hits.fetch_add(1)
         ServerResponse.text(200, req.body_bytes().to_str() ?? "")

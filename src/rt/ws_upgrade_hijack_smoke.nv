@@ -47,7 +47,7 @@ fn find_frame_hint(b []u8) -> Option[int] => frame_len_hint(b)
 // ── server-side route: `WebSocketUpgrade` extractor + `@on_upgrade` echo ──
 
 fn ws_routes() -> Router {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/ws", fn(req ServerRequest) -> ServerResponse {
         match WebSocketUpgrade.from_request(req) {
             Ok(up) => up.on_upgrade(fn(ws WebSocket) Net -> () {

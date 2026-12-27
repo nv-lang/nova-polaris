@@ -24,7 +24,7 @@ import polaris.net.{ServerPolicy}
 import polaris.serve.{serve_router}
 
 fn upload_routes() -> Router {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.post("/upload", fn(req ServerRequest) -> ServerResponse {
         match Multipart.from_request(req) {
             Ok(mp) => {

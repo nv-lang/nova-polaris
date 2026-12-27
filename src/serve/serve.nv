@@ -31,9 +31,9 @@ import polaris.net.{handle_connection, serve as net_serve, ServerPolicy}
 /// sugar over `router_callback`) — single-shot `Connection: close`, one
 /// request per connection. For keep-alive/deadlines/body-cap/chunked-decode
 /// use `serve_router` (a full accept loop) instead.
-#stable(since = "0.1")
-export fn handle_connection_router(consume stream TcpStream, router Router) Net -> Result[(), NetError] =>
-    handle_connection(stream, router_callback(router))
+#stable(since: "0.1")
+export fn handle_connection_router[E effects](consume stream TcpStream, router Router[E]) Net E -> Result[(), NetError] =>
+    handle_connection[E](stream, router_callback[E](router))
 
 /// `http.servernet.serve`, but taking a `Router` directly (thin sugar) — the
 /// common case: a full accept loop with keep-alive/deadlines/body-cap/
@@ -47,9 +47,9 @@ export fn handle_connection_router(consume stream TcpStream, router Router) Net 
 /// `stop` (optional, keyword-only per D102): cancel it and the accept loop
 /// ends, accepted connections get `policy.graceful_drain()` to finish, and
 /// the call RETURNS. Omitted, the loop runs forever as before.
-#stable(since = "0.1")
-export fn serve_router(consume listener TcpListener, router Router, policy ServerPolicy, stop Option[CancelToken] = None) Net Time Detach {
-    net_serve(listener, router_callback_with_limits(router, policy.multipart_limits()), policy, stop: stop)
+#stable(since: "0.1")
+export fn serve_router[E effects](consume listener TcpListener, router Router[E], policy ServerPolicy, stop Option[CancelToken] = None) Net Time Detach E -> () {
+    net_serve[E](listener, router_callback_with_limits[E](router, policy.multipart_limits()), policy, stop: stop)
 }
 
 /// `serve_router`, but taking the listen address as a string instead of an
@@ -59,10 +59,10 @@ export fn serve_router(consume listener TcpListener, router Router, policy Serve
 /// underlying parse — see `to_socket_addr`'s own doc-comment). A malformed
 /// address or a bind failure (e.g. the port already in use) is returned as
 /// an `Err` value, never a panic.
-#stable(since = "0.1")
-export fn serve_addr(addr str, router Router, policy ServerPolicy, stop Option[CancelToken] = None) Net Time Detach -> Result[(), NetError] {
+#stable(since: "0.1")
+export fn serve_addr[E effects](addr str, router Router[E], policy ServerPolicy, stop Option[CancelToken] = None) Net Time Detach E -> Result[(), NetError] {
     ro sock = addr.to_socket_addr()?
     consume listener = TcpListener.bind(sock)?
-    serve_router(listener, router, policy, stop: stop)
+    serve_router[E](listener, router, policy, stop: stop)
     Ok(())
 }

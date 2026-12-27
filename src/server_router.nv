@@ -58,17 +58,18 @@ import std.text
 // `(str, Handler)` tuple-element Vecs aren't exercised elsewhere in this
 // package (unlike the well-trodden `[](str, str)`) — a small named record
 // sidesteps relying on that untested tuple-monomorphization path.
-type MethodEntry value { ro method str, ro handler Handler }
+type MethodEntry[E effects] value { ro method str, ro handler Handler[E] }
 
-#stable(since = "0.1")
-export type MethodRouter value {
-    mut routes   []MethodEntry
-    mut fallback Option[Handler]
+#stable(since: "0.1")
+export type MethodRouter[E effects] value {
+    mut routes   []MethodEntry[E]
+    mut fallback Option[Handler[E]]
 }
 
-/// Empty method-set (no methods registered yet).
-#stable(since = "0.1")
-export fn MethodRouter.new() -> MethodRouter => { routes: []MethodEntry.new(), fallback: None }
+/// Empty method-set. Use `MethodRouter[()].new()` for handlers with no effects.
+#stable(since: "0.1")
+
+export fn MethodRouter[E effects].new() -> MethodRouter[E] => { routes: []MethodEntry[E].new(), fallback: None }
 
 /// Independent copy (D246 canon (b) — see `middleware.nv`'s `wrap_method_
 /// router` for the one call site and why an in-out `mut` param doesn't fit
@@ -88,44 +89,44 @@ export fn MethodRouter.new() -> MethodRouter => { routes: []MethodEntry.new(), f
 /// `MethodEntry`'s two fields (`str`/`Handler`) are cheap value copies,
 /// no per-element clone needed anyway.
 /// `[M-vec-clone-generic-element-clone-wrong-receiver-bleed]`
-fn MethodRouter @clone() -> MethodRouter {
-    mut out = []MethodEntry.new()
+fn MethodRouter[E effects] @clone() -> MethodRouter[E] {
+    mut out = []MethodEntry[E].new()
     for e in @routes { out.push(e) }
     { routes: out, @fallback }
 }
 
-fn MethodRouter mut @add(method str, h Handler) -> @ { @routes.push(MethodEntry{method, handler: h}) }
+fn MethodRouter[E effects] mut @add(method str, h Handler[E]) -> @ { @routes.push(MethodEntry{method, handler: h}) }
 
 /// Add a `GET` handler to this route's method set.
-#stable(since = "0.1")
-export fn MethodRouter mut @get(h Handler) -> @ { @add("GET", h) }
+#stable(since: "0.1")
+export fn MethodRouter[E effects] mut @get(h Handler[E]) -> @ { @add("GET", h) }
 
 /// Add a `POST` handler to this route's method set.
-#stable(since = "0.1")
-export fn MethodRouter mut @post(h Handler) -> @ { @add("POST", h) }
+#stable(since: "0.1")
+export fn MethodRouter[E effects] mut @post(h Handler[E]) -> @ { @add("POST", h) }
 
 /// Add a `PUT` handler to this route's method set.
-#stable(since = "0.1")
-export fn MethodRouter mut @put(h Handler) -> @ { @add("PUT", h) }
+#stable(since: "0.1")
+export fn MethodRouter[E effects] mut @put(h Handler[E]) -> @ { @add("PUT", h) }
 
 /// Add a `DELETE` handler to this route's method set.
-#stable(since = "0.1")
-export fn MethodRouter mut @delete(h Handler) -> @ { @add("DELETE", h) }
+#stable(since: "0.1")
+export fn MethodRouter[E effects] mut @delete(h Handler[E]) -> @ { @add("DELETE", h) }
 
 /// Add a `PATCH` handler to this route's method set.
-#stable(since = "0.1")
-export fn MethodRouter mut @patch(h Handler) -> @ { @add("PATCH", h) }
+#stable(since: "0.1")
+export fn MethodRouter[E effects] mut @patch(h Handler[E]) -> @ { @add("PATCH", h) }
 
 /// Per-route 405 override (property write) — served instead of the generic
 /// `405 + Allow` wire response when the path matches but the method does not.
-#stable(since = "0.1")
-export fn MethodRouter mut @fallback(h Handler) -> @ { @fallback = Some(h) }
+#stable(since: "0.1")
+export fn MethodRouter[E effects] mut @fallback(h Handler[E]) -> @ { @fallback = Some(h) }
 
 /// Per-route 405 override (property read).
-#stable(since = "0.1")
-export fn MethodRouter @fallback() -> Option[Handler] => @fallback
+#stable(since: "0.1")
+export fn MethodRouter[E effects] @fallback() -> Option[Handler[E]] => @fallback
 
-fn MethodRouter @find_handler(method str) -> Option[Handler] {
+fn MethodRouter[E effects] @find_handler(method str) -> Option[Handler[E]] {
     for e in @routes {
         if e.method == method { return Some(e.handler) }
     }
@@ -137,31 +138,31 @@ fn MethodRouter @find_handler(method str) -> Option[Handler] {
     None
 }
 
-fn MethodRouter @allowed_methods() -> []str {
+fn MethodRouter[E effects] @allowed_methods() -> []str {
     mut out = []str.new()
     for e in @routes { out.push(e.method) }
     out
 }
 
 /// Start a method-chain with a `GET` handler (`get(h).post(h2)` composability).
-#stable(since = "0.1")
-export fn get(h Handler) -> MethodRouter { mut mr = MethodRouter.new(); mr.get(h); mr }
+#stable(since: "0.1")
+export fn get(h Handler) -> MethodRouter { mut mr = MethodRouter[()].new(); mr.get(h); mr }
 
 /// Start a method-chain with a `POST` handler.
-#stable(since = "0.1")
-export fn post(h Handler) -> MethodRouter { mut mr = MethodRouter.new(); mr.post(h); mr }
+#stable(since: "0.1")
+export fn post(h Handler) -> MethodRouter { mut mr = MethodRouter[()].new(); mr.post(h); mr }
 
 /// Start a method-chain with a `PUT` handler.
-#stable(since = "0.1")
-export fn put(h Handler) -> MethodRouter { mut mr = MethodRouter.new(); mr.put(h); mr }
+#stable(since: "0.1")
+export fn put(h Handler) -> MethodRouter { mut mr = MethodRouter[()].new(); mr.put(h); mr }
 
 /// Start a method-chain with a `DELETE` handler.
-#stable(since = "0.1")
-export fn delete(h Handler) -> MethodRouter { mut mr = MethodRouter.new(); mr.delete(h); mr }
+#stable(since: "0.1")
+export fn delete(h Handler) -> MethodRouter { mut mr = MethodRouter[()].new(); mr.delete(h); mr }
 
 /// Start a method-chain with a `PATCH` handler.
-#stable(since = "0.1")
-export fn patch(h Handler) -> MethodRouter { mut mr = MethodRouter.new(); mr.patch(h); mr }
+#stable(since: "0.1")
+export fn patch(h Handler) -> MethodRouter { mut mr = MethodRouter[()].new(); mr.patch(h); mr }
 
 // ── RouteNode (arena element — index-based, no recursive owned pointers) ──────
 
@@ -170,23 +171,23 @@ export fn patch(h Handler) -> MethodRouter { mut mr = MethodRouter.new(); mr.pat
 // elsewhere in this package — named records use the well-trodden struct path).
 type LiteralEdge  value { ro seg str, ro idx int }
 type ParamEdge    value { ro name str, ro idx int }
-type CatchallEdge value { ro name str, ro methods MethodRouter }
+type CatchallEdge[E effects] value { ro name str, ro methods MethodRouter[E] }
 
 /// One trie node. `literal_children`/`param_child`/`catchall` hold child NODE
 /// INDICES into the owning `Router.@nodes` arena (`catchall` is always terminal
 /// — a `{*name}` segment consumes the rest of the path, so it carries the
 /// `MethodRouter` directly instead of a further child index).
-type RouteNode value {
+type RouteNode[E effects] value {
     mut literal_children []LiteralEdge
     mut param_child       Option[ParamEdge]
-    mut catchall          Option[CatchallEdge]
-    mut methods           Option[MethodRouter]
+    mut catchall          Option[CatchallEdge[E]]
+    mut methods           Option[MethodRouter[E]]
 }
 
-fn RouteNode.new() -> RouteNode =>
+fn RouteNode[E effects].new() -> RouteNode[E] =>
     { literal_children: []LiteralEdge.new(), param_child: None, catchall: None, methods: None }
 
-fn find_literal_child(node RouteNode, seg str) -> Option[int] {
+fn find_literal_child[E effects](node RouteNode[E], seg str) -> Option[int] {
     for e in node.literal_children {
         if e.seg == seg { return Some(e.idx) }
     }
@@ -260,8 +261,11 @@ fn method_not_allowed(allow []str) -> ServerResponse {
 
 // ── MatchResult / CollectedRoute (small read-only value carriers) ─────────────
 
-type MatchResult value { ro methods MethodRouter, ro params [](str, str) }
-type CollectedRoute value { ro segs []str, ro methods MethodRouter }
+type MatchResult[E effects] value { ro methods MethodRouter[E], ro params [](str, str) }
+type CollectedRoute[E effects] value { ro segs []str, ro methods MethodRouter[E] }
+
+fn match_result[E effects](methods MethodRouter[E], params [](str, str)) -> MatchResult[E] =>
+    {methods, params}
 
 /// One registered route's introspection snapshot — path/method the trie
 /// already carries + optional request/response shapes. Plan 222.8 Ф.2 (the
@@ -270,7 +274,7 @@ type CollectedRoute value { ro segs []str, ro methods MethodRouter }
 /// (`extract.nv`'s `typed(...)` + `Router.@get_typed`/`@post_typed`/…) — a
 /// raw `Handler` registered via `@get`/`@post`/…/`@route` carries no shape
 /// info, honestly `None` ("schema unknown", not guessed — plan §1.3).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type RouteInfo value {
     ro path       str
     ro method     str
@@ -285,18 +289,18 @@ export type RouteInfo value {
 /// per-route method dispatch (405 + `Allow` when the path matches but the
 /// method doesn't); `@nest` for prefix-grouped sub-routers; `@fallback` for the
 /// global 404. Route registration (`@route`/`@get`/…/`@nest`) is fallible
-/// (`Result[Router, HttpError]`, `Ok(@)` — owner decision №84, chains
-/// `r.get(..)?.post(..)?`/`Router.new().get(..)!!.post(..)!!`) — a
+/// (`Result[Router[E], HttpError]`, `Ok(@)` — owner decision №84, chains
+/// `r.get(..)?.post(..)?`/`Router[()].new().get(..)!!.post(..)!!`) — a
 /// duplicate/conflicting route is a typed error, not a panic.
-#stable(since = "0.1")
-export type Router value {
-    mut nodes    []RouteNode
-    mut fallback Option[Handler]
+#stable(since: "0.1")
+export type Router[E effects] value {
+    mut nodes    []RouteNode[E]
+    mut fallback Option[Handler[E]]
     // Middleware chain (Plan 222.4, `middleware.nv`) — accumulated by
     // `@use`, baked into handlers INSIDE `@insert_segs` at registration
     // time. NOT consulted by `@dispatch`/`@fallback` directly (see
     // `middleware.nv`'s banner for the `Router.@fallback` exemption).
-    mut layers   []Middleware
+    mut layers   []Middleware[E]
     // Plan 222.8 Ф.2: shapes captured by the typed-registration wrapper
     // (`extract.nv`'s `typed(...)` + `@get_typed`/`@post_typed`/…) — a flat
     // side list keyed by (path, method), consulted by `@introspect()` below.
@@ -305,23 +309,23 @@ export type Router value {
     mut shapes   []RouteInfo
 }
 
-/// Empty router (a bare root node, no routes, no fallback, no layers).
-#stable(since = "0.1")
-export fn Router.new() -> Router {
-    mut nodes []RouteNode = []RouteNode.new()
-    nodes.push(RouteNode.new())
-    { nodes, fallback: None, layers: []Middleware.new(), shapes: []RouteInfo.new() }
+/// Empty router. Use `Router[()].new()` for handlers with no effects.
+#stable(since: "0.1")
+export fn Router[E effects].new() -> Router[E] {
+    mut nodes []RouteNode[E] = []RouteNode[E].new()
+    nodes.push(RouteNode[E].new())
+    { nodes, fallback: None, layers: []Middleware[E].new(), shapes: []RouteInfo.new() }
 }
 
 /// Global 404 handler (property write) — served when NO path in the trie
 /// matches at all (distinct from `MethodRouter.@fallback`, the per-route 405
 /// override below).
-#stable(since = "0.1")
-export fn Router mut @fallback(h Handler) -> @ { @fallback = Some(h) }
+#stable(since: "0.1")
+export fn Router[E effects] mut @fallback(h Handler[E]) -> @ { @fallback = Some(h) }
 
 /// Global 404 handler (property read).
-#stable(since = "0.1")
-export fn Router @fallback() -> Option[Handler] => @fallback
+#stable(since: "0.1")
+export fn Router[E effects] @fallback() -> Option[Handler[E]] => @fallback
 
 /// Register `mr` (a composed `MethodRouter`, e.g. `get(h).post(h2)`) at `path`.
 /// `path` segments: literal / `{name}` / `{*name}` (must be last). Conflicts
@@ -330,15 +334,15 @@ export fn Router @fallback() -> Option[Handler] => @fallback
 /// typed `Err(HttpError)`, not a panic.
 ///
 /// Ok-нагрузка = `Router` (`Ok(@)`), НЕ `Ok(())` — включает fluent-цепочки
-/// (`r.route(..)?.route(..)?` в `Result`-fn, `Router.new().get(..)!!.post(..)!!`
+/// (`r.route(..)?.route(..)?` в `Result`-fn, `Router[()].new().get(..)!!.post(..)!!`
 /// как rvalue-цепочка) поверх обычных statement-форм (владелец-решение, №84).
-#stable(since = "0.1")
-export fn Router mut @route(path str, mr MethodRouter) -> Result[Router, HttpError] {
+#stable(since: "0.1")
+export fn Router[E effects] mut @route(path str, mr MethodRouter[E]) -> Result[Router[E], HttpError] {
     @insert_segs(split_segments(path), path, mr)?
     Ok(@)
 }
 
-fn Router mut @insert_segs(segs []str, path str, mr MethodRouter) -> Result[(), HttpError] {
+fn Router[E effects] mut @insert_segs(segs []str, path str, mr MethodRouter[E]) -> Result[(), HttpError] {
     validate_pattern(path, segs)?
     // Bake the currently-accumulated `@layers` into every method-handler +
     // per-route `@fallback` of `mr` HERE — the single insertion point BOTH
@@ -358,7 +362,8 @@ fn Router mut @insert_segs(segs []str, path str, mr MethodRouter) -> Result[(), 
             match node.catchall {
                 Some(_) => return Err(route_conflict_error(path))
                 None    => {
-                    node.catchall = Some(CatchallEdge{name, methods: wrapped_mr})
+                    ro edge CatchallEdge[E] = {name, methods: wrapped_mr}
+                    node.catchall = Some(edge)
                     @nodes[idx] = node
                     return Ok(())
                 }
@@ -376,7 +381,7 @@ fn Router mut @insert_segs(segs []str, path str, mr MethodRouter) -> Result[(), 
                     idx = pe.idx
                 }
                 None => {
-                    @nodes.push(RouteNode.new())
+                    @nodes.push(RouteNode[E].new())
                     ro new_idx = @nodes.len() - 1
                     node.param_child = Some(ParamEdge{name, idx: new_idx})
                     @nodes[idx] = node
@@ -389,7 +394,7 @@ fn Router mut @insert_segs(segs []str, path str, mr MethodRouter) -> Result[(), 
             match find_literal_child(node, seg) {
                 Some(child_idx) => { idx = child_idx }
                 None => {
-                    @nodes.push(RouteNode.new())
+                    @nodes.push(RouteNode[E].new())
                     ro new_idx = @nodes.len() - 1
                     node.literal_children.push(LiteralEdge{seg, idx: new_idx})
                     @nodes[idx] = node
@@ -426,33 +431,33 @@ fn Router mut @insert_segs(segs []str, path str, mr MethodRouter) -> Result[(), 
 /// Register a single `GET` handler at `path` (sugar over `@route(path, get(h))`).
 /// Ok-нагрузка = `Router` (`@route` уже возвращает `Ok(@)`) — см. `@route`'s
 /// own banner, owner decision №84.
-#stable(since = "0.1")
-export fn Router mut @get(path str, h Handler) -> Result[Router, HttpError] {
-    mut mr = MethodRouter.new(); mr.get(h); @route(path, mr)
+#stable(since: "0.1")
+export fn Router[E effects] mut @get(path str, h Handler[E]) -> Result[Router[E], HttpError] {
+    mut mr = MethodRouter[E].new(); mr.get(h); @route(path, mr)
 }
 
 /// Register a single `POST` handler at `path`.
-#stable(since = "0.1")
-export fn Router mut @post(path str, h Handler) -> Result[Router, HttpError] {
-    mut mr = MethodRouter.new(); mr.post(h); @route(path, mr)
+#stable(since: "0.1")
+export fn Router[E effects] mut @post(path str, h Handler[E]) -> Result[Router[E], HttpError] {
+    mut mr = MethodRouter[E].new(); mr.post(h); @route(path, mr)
 }
 
 /// Register a single `PUT` handler at `path`.
-#stable(since = "0.1")
-export fn Router mut @put(path str, h Handler) -> Result[Router, HttpError] {
-    mut mr = MethodRouter.new(); mr.put(h); @route(path, mr)
+#stable(since: "0.1")
+export fn Router[E effects] mut @put(path str, h Handler[E]) -> Result[Router[E], HttpError] {
+    mut mr = MethodRouter[E].new(); mr.put(h); @route(path, mr)
 }
 
 /// Register a single `DELETE` handler at `path`.
-#stable(since = "0.1")
-export fn Router mut @delete(path str, h Handler) -> Result[Router, HttpError] {
-    mut mr = MethodRouter.new(); mr.delete(h); @route(path, mr)
+#stable(since: "0.1")
+export fn Router[E effects] mut @delete(path str, h Handler[E]) -> Result[Router[E], HttpError] {
+    mut mr = MethodRouter[E].new(); mr.delete(h); @route(path, mr)
 }
 
 /// Register a single `PATCH` handler at `path`.
-#stable(since = "0.1")
-export fn Router mut @patch(path str, h Handler) -> Result[Router, HttpError] {
-    mut mr = MethodRouter.new(); mr.patch(h); @route(path, mr)
+#stable(since: "0.1")
+export fn Router[E effects] mut @patch(path str, h Handler[E]) -> Result[Router[E], HttpError] {
+    mut mr = MethodRouter[E].new(); mr.patch(h); @route(path, mr)
 }
 
 /// Merge `sub`'s route tree under `prefix` (Axum-style nesting/grouping).
@@ -461,8 +466,8 @@ export fn Router mut @patch(path str, h Handler) -> Result[Router, HttpError] {
 /// non-empty) tree, so a prefix collision with an existing route in `self` is
 /// still a typed `Err`, not a panic. `sub.@fallback` is NOT threaded through
 /// (documented simplification, see file banner).
-#stable(since = "0.1")
-export fn Router mut @nest(prefix str, sub Router) -> Result[Router, HttpError] {
+#stable(since: "0.1")
+export fn Router[E effects] mut @nest(prefix str, sub Router[E]) -> Result[Router[E], HttpError] {
     ro prefix_segs = split_segments(prefix)
     ro collected = sub.collect_from(0, []str.new())
     mut i = 0
@@ -484,9 +489,9 @@ export fn Router mut @nest(prefix str, sub Router) -> Result[Router, HttpError] 
 // DFS over the trie, reconstructing each registered route's segment list
 // (literal / "{name}" / "{*name}") + its `MethodRouter` — used by `@nest` to
 // re-insert `sub`'s routes under `prefix`.
-fn Router @collect_from(idx int, prefix []str) -> []CollectedRoute {
+fn Router[E effects] @collect_from(idx int, prefix []str) -> []CollectedRoute[E] {
     ro node = @nodes[idx]
-    mut out = []CollectedRoute.new()
+    mut out = []CollectedRoute[E].new()
     match node.methods {
         Some(mr) => out.push(CollectedRoute{segs: prefix, methods: mr})
         None     => ()
@@ -518,8 +523,8 @@ fn route_path_str(segs []str) -> str {
 /// shapes (`@shapes` — `None` for any (path, method) the typed-registration
 /// wrapper never touched). Plan 222.8 Ф.2 (Ф.3's OpenAPI emitter,
 /// `openapi.nv`, is the primary consumer).
-#stable(since = "0.1")
-export fn Router @introspect() -> []RouteInfo {
+#stable(since: "0.1")
+export fn Router[E effects] @introspect() -> []RouteInfo {
     ro collected = @collect_from(0, []str.new())
     mut out = []RouteInfo.new()
     for r in collected {
@@ -534,7 +539,7 @@ export fn Router @introspect() -> []RouteInfo {
 // `@shapes` only holds entries the typed wrapper pushed (extract.nv); a
 // plain `@get`/`@post`/… route has none — default to `None`/`None`, honest
 // "schema unknown" rather than a guess (plan §1.3).
-fn Router @shape_for(path str, method str) -> RouteInfo {
+fn Router[E effects] @shape_for(path str, method str) -> RouteInfo {
     for s in @shapes {
         if s.path == path && s.method == method { return s }
     }
@@ -543,13 +548,13 @@ fn Router @shape_for(path str, method str) -> RouteInfo {
 
 // Trie lookup with Axum-class precedence (literal > param > catch-all,
 // backtracking on a deeper dead end) — pure read traversal, no mutation.
-fn Router @match_from(idx int, segs []str, i int) -> Option[MatchResult] {
+fn Router[E effects] @match_from(idx int, segs []str, i int) -> Option[MatchResult[E]] {
     ro node = @nodes[idx]
     if i == segs.len() {
         return match node.methods {
             Some(mr) => {
                 mut ps [](str, str) = []
-                Some(MatchResult{methods: mr, params: ps})
+                Some(match_result[E](mr, ps))
             }
             None => None
         }
@@ -570,7 +575,7 @@ fn Router @match_from(idx int, segs []str, i int) -> Option[MatchResult] {
                     mut p [](str, str) = []
                     p.push((pe.name, percent_decode(seg)))
                     p.append(m.params)
-                    return Some(MatchResult{methods: m.methods, params: p})
+                    return Some(match_result[E](m.methods, p))
                 }
                 None => ()
             }
@@ -581,7 +586,7 @@ fn Router @match_from(idx int, segs []str, i int) -> Option[MatchResult] {
         Some(ce) => {
             mut p [](str, str) = []
             p.push((ce.name, catchall_rest(segs, i)))
-            return Some(MatchResult{methods: ce.methods, params: p})
+            return Some(match_result[E](ce.methods, p))
         }
         None => ()
     }
@@ -593,7 +598,7 @@ fn Router @match_from(idx int, segs []str, i int) -> Option[MatchResult] {
 /// generic `405 + Allow`) if the path matches but the method doesn't; otherwise
 /// the matched handler, with `{name}`/`{*name}` captures attached as raw
 /// `ServerRequest.@params` (typed extraction is 222.3, layered on top).
-#stable(since = "0.1")
+#stable(since: "0.1")
 // `req` param stays bare (`ro`, D176 default) — canon (a) (`mut` param) was
 // tried and REJECTED: it hits a live codegen gap calling a method with an
 // ordinary (non-receiver) `mut`-typed struct arg (see `ServerRequest.
@@ -601,7 +606,7 @@ fn Router @match_from(idx int, segs []str, i int) -> Option[MatchResult] {
 // marker). (b) instead: `.clone()` (D230) an independent mutable copy —
 // `@params(m.params)` below needs a mutable receiver, and the clone is
 // scoped to this fn only.
-export fn Router @dispatch(req ServerRequest) -> ServerResponse {
+export fn Router[E effects] @dispatch(req ServerRequest) E -> ServerResponse {
     mut rq = req.clone()
     ro segs = split_segments(rq.path())
     match @match_from(0, segs, 0) {

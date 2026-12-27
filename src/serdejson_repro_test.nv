@@ -57,7 +57,7 @@ fn Decoded @decoded_name() -> str {
 test "typed request body: json_decode_body[T] decodes ServerRequest.body_bytes() in the server CU" {
     ro req = "POST /w HTTP/1.1\r\nHost: x\r\nContent-Length: 24\r\n\r\n{\"id\":7,\"name\":\"gizmo\"}".bytes()
     mut got = Decoded.new()
-    mut router = Router.new()
+    mut router = Router[()].new()
     router.post("/w", fn(r ServerRequest) -> ServerResponse {
         match json_decode_body[ReqWidget](r.body_bytes()) {
             Ok(w) => {

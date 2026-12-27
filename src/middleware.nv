@@ -89,7 +89,7 @@ module polaris
 /// `[M-nested-fn-newtype-bind-then-call-broken]` (окно №78) closed in nova
 /// main; see this file's own history for the record-wrapper rationale this
 /// superseded.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type Middleware[E forbid Exclusive] fn(Handler[E]) -> Handler[E]
 
 /// Wrap a closure as a `Middleware` (POWER form: the outer closure runs once
@@ -100,7 +100,7 @@ export type Middleware[E forbid Exclusive] fn(Handler[E]) -> Handler[E]
 /// `[E_READONLY_COERCE]` (D246 Ф.1б) — the source value itself is never
 /// mutated by any caller, so declaring the return `ro` here is legal and
 /// avoids the coercion without a superfluous `.clone()`.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Middleware.new(f fn(Handler) forbid Exclusive -> Handler) -> ro Middleware => f
 
 /// CANON form (222.4 §4а, owner decision 2026-07-23): build a middleware from
@@ -137,29 +137,28 @@ export fn Middleware.new(f fn(Handler) forbid Exclusive -> Handler) -> ro Middle
 /// fixed at the root in nova main, the bare shape is confirmed usable end-
 /// to-end by this worktree's gate (see README/CHANGELOG for the gate
 /// verdict) — no in-language workaround remains needed.
-#stable(since = "0.1")
-export fn middleware(f fn(ServerRequest, Handler) forbid Exclusive SameThread -> ServerResponse) -> Middleware {
+#stable(since: "0.1")
+export fn middleware[E effects](f fn(ServerRequest, Handler[E]) E forbid Exclusive SameThread MainThread -> ServerResponse) -> Middleware[E] {
     ro g = f
-    Middleware.new(fn(next Handler) -> Handler => flat_handler(g, next))
+    ro layer Middleware[E] = fn(next Handler[E]) -> Handler[E] => flat_handler[E](g, next)
+    layer
 }
 
-// Hoisted one level per closure ([M-16] discipline, see `mark`'s old shape in
-// middleware_test.nv): the returned Handler-closure captures `g`/`n` from its
-// DIRECT enclosing scope and hands them to a top-level fn as PARAMS — calling
-// a CAPTURED fn value by identifier is the live [M-16] mis-codegen
-// (`nova_fn_g` bogus direct call), param call-through is fine (D52 кусок 3).
-fn flat_handler(f fn(ServerRequest, Handler) forbid Exclusive SameThread -> ServerResponse, next Handler) -> Handler {
+type MiddlewareInvoke[E effects] alias fn(ServerRequest, Handler[E]) E forbid Exclusive SameThread MainThread -> ServerResponse
+
+// Pass captured callbacks to a helper before invoking them.
+fn flat_handler[E effects](f MiddlewareInvoke[E], next Handler[E]) -> Handler[E] {
     ro g = f
     ro n = next
-    fn(req ServerRequest) -> ServerResponse => flat_invoke(g, n, req)
+    fn(req ServerRequest) E -> ServerResponse => flat_invoke[E](g, n, req)
 }
 
-fn flat_invoke(f fn(ServerRequest, Handler) -> ServerResponse, next Handler, req ServerRequest) -> ServerResponse =>
+fn flat_invoke[E effects](f MiddlewareInvoke[E], next Handler[E], req ServerRequest) E -> ServerResponse =>
     f(req, next)
 
 /// Apply this middleware to a concrete handler, producing the wrapped `Handler`.
-#stable(since = "0.1")
-export fn Middleware @apply(next Handler) -> Handler => @(next)
+#stable(since: "0.1")
+export fn Middleware[E effects] @apply(next Handler[E]) -> Handler[E] => @(next)
 
 /// Compose two middlewares: `a.then(b)` — `a` wraps OUTSIDE, `b` INSIDE (`a`
 /// runs first at request time, then `b`, then the eventual handler).
@@ -175,12 +174,12 @@ export fn Middleware @apply(next Handler) -> Handler => @(next)
 // `.apply(...)` method-call syntax (same shape as `inner.apply(next)` below,
 // which codegens correctly) instead of calling a captured raw fn-value by
 // identifier.
-#stable(since = "0.1")
-export fn Middleware @then(inner Middleware) -> Middleware {
+#stable(since: "0.1")
+export fn Middleware[E effects] @then(inner Middleware[E]) -> Middleware[E] {
     ro outer = @
-    Middleware.new(fn(next Handler) -> Handler => outer.apply(inner.apply(next)))
+    ro combined Middleware[E] = fn(next Handler[E]) -> Handler[E] => outer.apply(inner.apply(next))
+    combined
 }
-
 // ── Router integration: wrap-at-registration ───────────────────────────────
 
 // Fold `layers` around `h`. Walking the list back-to-front means the LAST
@@ -190,7 +189,7 @@ export fn Middleware @then(inner Middleware) -> Middleware {
 // `h` is `mut` (D246 canon (a), in-out): every call site hands its own
 // binding through exactly once and never rereads it afterward, so there is
 // no need for the separate `wrapped` local this used to launder into.
-fn wrap_handler(layers []Middleware, mut h Handler) -> Handler {
+fn wrap_handler[E effects](layers []Middleware[E], mut h Handler[E]) -> Handler[E] {
     mut i = layers.len() - 1
     while i >= 0 {
         ro mw = layers[i]
@@ -214,9 +213,9 @@ fn wrap_handler(layers []Middleware, mut h Handler) -> Handler {
 // otherwise hand the bare ro-bound `mr` back out to a `mut`-defaulted
 // caller binding (D184) — canon (c) doesn't fit either, the return type here
 // is genuinely `-> MethodRouter` (mut-default), not `-> ro MethodRouter`.
-fn wrap_method_router(layers []Middleware, mr MethodRouter) -> MethodRouter {
+fn wrap_method_router[E effects](layers []Middleware[E], mr MethodRouter[E]) -> MethodRouter[E] {
     if layers.len() == 0 { return mr.clone() }
-    mut wrapped_routes = []MethodEntry.new()
+    mut wrapped_routes = []MethodEntry[E].new()
     for e in mr.routes {
         wrapped_routes.push(MethodEntry{method: e.method, handler: wrap_handler(layers, e.handler)})
     }
@@ -233,7 +232,7 @@ fn wrap_method_router(layers []Middleware, mr MethodRouter) -> MethodRouter {
     // middleware_test.nv ("default 405 ... IS wrapped").
     ro wrapped_fallback = match mr.fallback {
         Some(mut h) => Some(wrap_handler(layers, h))
-        None    => Some(wrap_handler(layers, default_405_handler(mr.allowed_methods())))
+        None    => Some(wrap_handler(layers, default_405_handler[E](mr.allowed_methods())))
     }
     { routes: wrapped_routes, fallback: wrapped_fallback }
 }
@@ -242,7 +241,7 @@ fn wrap_method_router(layers []Middleware, mr MethodRouter) -> MethodRouter {
 // response builder). `allow` is copied to a local before capture ([M-16]-family
 // param-capture discipline, see middleware/cors.nv). The closure auto-lifts
 // into `Handler` in return position (D55 fn-genus coercion) — no wrapper call.
-fn default_405_handler(allow []str) -> Handler {
+fn default_405_handler[E effects](allow []str) -> Handler[E] {
     ro a = allow
     fn(_req ServerRequest) -> ServerResponse => method_not_allowed(a)
 }
@@ -252,5 +251,5 @@ fn default_405_handler(allow []str) -> Handler {
 /// funnel through `@insert_segs`, server_router.nv) — routes registered
 /// BEFORE this call do NOT get it (chi's own documented rule: middlewares
 /// must be added before the routes they should cover). Chainable (D409).
-#stable(since = "0.1")
-export fn Router mut @use(mw Middleware) -> @ { @layers.push(mw) }
+#stable(since: "0.1")
+export fn Router[E effects] mut @use(mw Middleware[E]) -> @ { @layers.push(mw) }

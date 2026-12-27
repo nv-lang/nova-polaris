@@ -27,7 +27,7 @@ import polaris.{Router, ServerResponse}
 import polaris.serve.{handle_connection_router}
 
 fn health_routes() -> Router {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/health", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(200, "ok"))!!
     r.fallback(fn(req ServerRequest) -> ServerResponse => ServerResponse.text(404, "nope"))
     r

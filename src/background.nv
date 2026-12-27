@@ -81,7 +81,7 @@ import std.concurrency.supervisor as sup
 /// хендлера). Value-тип — тот же reference-semantics паттерн, что у
 /// `ServerRequest`/`ServerResponse`'s собственных heap-backed полей
 /// (`[]u8`/`HeaderMap`): копия шарит те же `tasks`.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type BackgroundTasks value priv {
     tasks []fn() forbid Exclusive SameThread -> ()
 }
@@ -89,18 +89,18 @@ export type BackgroundTasks value priv {
 /// Empty collector; panics/failed tasks log via the ambient `Log` effect
 /// (default: stdout — tests use `with Log = capture_log(lines) { ... }`
 /// instead of stdout-scraping, see `log.nv`).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn BackgroundTasks.new() -> BackgroundTasks => { tasks: [] }
 
 /// Queue a task — FIFO order preserved (fluent chain, D117: mutate-in-place
 /// + `-> @`, mirrors `ServerResponse mut @header`/`Cors mut @allow_origin`).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn BackgroundTasks mut @add(task fn() forbid Exclusive SameThread -> ()) -> @ {
     @tasks.push(task)
 }
 
 /// Number of queued tasks (tests / diagnostics).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn BackgroundTasks @task_count() -> int => @tasks.len()
 
 /// Run every queued task, IN ORDER, ONE AT A TIME (see file banner for why
@@ -111,7 +111,7 @@ export fn BackgroundTasks @task_count() -> int => @tasks.len()
 /// process. Meant to be called by the server AFTER the response has been
 /// fully written to the client (see `http.servernet.handle_connection`) —
 /// see file banner TODO for the graceful-shutdown lifecycle gap (222.7).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn BackgroundTasks mut @drain() Log {
     for t in @tasks {
         ro task = t

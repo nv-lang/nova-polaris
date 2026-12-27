@@ -22,7 +22,7 @@ import polaris.net.{ServerPolicy}
 import polaris.serve.{serve_router}
 
 fn routes(ran_tx ChanWriter[bool]) -> Router {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/notify", fn(_req ServerRequest) -> ServerResponse {
         ro tx = ran_tx
         mut bg = BackgroundTasks.new()

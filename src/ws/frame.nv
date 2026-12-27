@@ -16,12 +16,12 @@
 module polaris.ws
 
 /// One WebSocket frame's opcode (RFC 6455 §5.2 tbl).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type OpCode enum
     | Continuation | Text | Binary | Close | Ping | Pong
 
 /// Framing/protocol errors (plan §2 exact set — no scope creep beyond it).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type WsError enum
     | BadFrame(str)
     | TooLarge(int)
@@ -32,7 +32,7 @@ export type WsError enum
 
 /// One decoded WebSocket frame (post-unmask — `@payload` is ALWAYS the raw
 /// application bytes, mask already applied during `decode`).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type Frame value priv {
     fin     bool
     opcode  OpCode
@@ -41,21 +41,21 @@ export type Frame value priv {
 
 /// FIN bit — false means more `Continuation` frames follow (fragmentation,
 /// reassembled by `http.ws.socket`, not here — this is the pure codec).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Frame @fin() -> bool => @fin
 
 /// This frame's opcode.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Frame @opcode() -> OpCode => @opcode
 
 /// Unmasked application payload bytes.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Frame @payload() -> []u8 => @payload
 
 /// Construct a frame value directly (used by `http.ws.socket`'s fragment
 /// reassembly/auto-pong, and by tests building fixtures without going
 /// through the wire encoder).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Frame.new(fin bool, opcode OpCode, payload []u8) -> Frame => { fin, opcode, payload }
 
 // ── decode ──────────────────────────────────────────────────────────────────
@@ -69,7 +69,7 @@ export fn Frame.new(fin bool, opcode OpCode, payload []u8) -> Frame => { fin, op
 /// parser).
 ///
 /// Returns `(frame, bytes consumed)` — plan §2 exact signature.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Frame.decode(buf []u8) -> Result[(Frame, int), WsError] {
     ro n = buf.len()
     if n < 2 {
@@ -177,7 +177,7 @@ export fn Frame.decode(buf []u8) -> Result[(Frame, int), WsError] {
 /// accumulate exactly like `servernet.read_request` does for
 /// Content-Length, WITHOUT `decode` itself needing a non-plan `Incomplete`
 /// `WsError` variant.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn frame_len_hint(buf []u8) -> Option[int] {
     ro n = buf.len()
     if n < 2 { return Some(2 - n) }
@@ -244,7 +244,7 @@ fn derive_mask_key(payload []u8) -> [4]u8 {
 /// Encode this frame to wire bytes. `mask: true` masks the payload (client
 /// role / test fixtures, see `derive_mask_key`); `mask: false` is the
 /// server-production path (RFC 6455 §5.1).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Frame @encode(mask bool) -> []u8 {
     ro plen = @payload.len()
     mut out []u8 = []u8.new(cap: plen + 14)

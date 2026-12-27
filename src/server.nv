@@ -84,7 +84,7 @@ import std.net.{TcpStream}
 
 /// A fully-received HTTP/1.1 request (CORE: body buffered in memory). Path params
 /// (`{name}` from the matched `ServeMux` route) are filled in by dispatch.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type ServerRequest value {
     ro method  Method
     ro target  str              // raw request-target (origin-form: path[?query])
@@ -135,27 +135,27 @@ fn ServerRequest @clone() -> ServerRequest =>
     { @method, @target, @path, @query, @version, @headers, @params, @body, @multipart_limits }
 
 /// Request method.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerRequest @method() -> Method => @method
 
 /// Decoded request path (no query).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerRequest @path() -> str => @path
 
 /// Raw request-target (path + optional "?query").
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerRequest @target() -> str => @target
 
 /// Request headers.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerRequest @headers() -> HeaderMap => @headers
 
 /// Buffered request body bytes.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerRequest @body_bytes() -> []u8 => @body
 
 /// First value of a request header (case-insensitive), or `None`.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerRequest @header(name str) -> Option[str] {
     match @headers.get(name) {
         Some(hv) => match hv.to_str() { Ok(s) => Some(s), Err(_) => None }
@@ -164,7 +164,7 @@ export fn ServerRequest @header(name str) -> Option[str] {
 }
 
 /// A matched path parameter (`{name}`), or `None`.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerRequest @param(name str) -> Option[str] {
     for (k, v) in @params {
         if k == name { return Some(v) }
@@ -173,7 +173,7 @@ export fn ServerRequest @param(name str) -> Option[str] {
 }
 
 /// First query parameter value for `key` (percent-decoded), or `None`.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerRequest @query_param(key str) -> Option[str] {
     for (k, v) in parse_query(@query) {
         if k == key { return Some(v) }
@@ -185,7 +185,7 @@ export fn ServerRequest @query_param(key str) -> Option[str] {
 /// property (D117 AMEND-2): a copying `with_params` would shallow-copy the
 /// heap-backed `headers`/`body` fields, sharing them with the pre-dispatch
 /// request — no real independence, just an extra allocation.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerRequest mut @params(ps [](str, str)) -> @ {
     @params = ps
 }
@@ -194,13 +194,13 @@ export fn ServerRequest mut @params(ps [](str, str)) -> @ {
 /// field's own doc-comment above) — read by `Multipart.from_request`
 /// (multipart.nv). Defaults to `MultipartLimits.new()` unless threaded
 /// through `route_once_with_multipart_limits`/`ServerPolicy`.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerRequest @multipart_limits() -> MultipartLimits => @multipart_limits
 
 /// Attach a multipart-limits snapshot (used by
 /// `route_once_with_multipart_limits` below — not part of the normal
 /// request-parsing path, `parse_request` already fills in the default).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerRequest mut @multipart_limits(v MultipartLimits) -> @ {
     @multipart_limits = v
 }
@@ -222,11 +222,11 @@ export fn ServerRequest mut @multipart_limits(v MultipartLimits) -> @ {
 /// first declared over there). `FromRequest`/`Reflect` impls stay in
 /// `extract.nv` (protocol impls carry no embedding-completeness requirement,
 /// only the STRUCT declaration does).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type Req value { priv data ServerRequest }
 
 /// The raw request (property accessor, D117 — not a bare field).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Req @data() -> ServerRequest => @data
 
 // `StreamBody` (streamed response body chunk-producer, `[M-178-server-streaming]`)
@@ -238,7 +238,7 @@ export fn Req @data() -> ServerRequest => @data
 // response body" section next to `ServerResponse.stream`/`.sse`, since ordinary
 // function declaration order is unconstrained (only embedded-value STRUCT layout
 // is order-sensitive).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type StreamBody value { priv f fn() -> Option[[]u8] }
 
 // ── ServerResponse ──────────────────────────────────────────────────────────
@@ -248,7 +248,7 @@ export type StreamBody value { priv f fn() -> Option[[]u8] }
 /// below, `[M-178-server-streaming]`; `background` set → FastAPI-`BackgroundTasks`-
 /// style deferred work, run by the connection driver AFTER the response bytes
 /// are on the wire — see `background.nv`'s `BackgroundTasks`, Plan 222.16).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type ServerResponse value {
     ro status     StatusCode
     // mut: the handler-authored setters (@header server.nv, @set_cookie
@@ -284,17 +284,17 @@ export type ServerResponse value {
 // `new_unchecked` + made it `unsafe`). ──
 
 /// Response with a status code and empty body/headers.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerResponse.new(status StatusCode) -> ServerResponse =>
     { status, headers: HeaderMap.new(), body: []u8.new(), stream: None, background: None, upgrade: None }
 
 /// `ServerResponse.new` — DEPRECATED bare-`int` form, see the section banner above.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerResponse.new(status int) -> ServerResponse =>
     ServerResponse.new(unsafe { StatusCode.new_unchecked(status) })
 
 /// `text/plain; charset=utf-8` response.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerResponse.text(status StatusCode, s str) -> ServerResponse {
     mut h = HeaderMap.new()
     ro _ = h.insert("Content-Type", "text/plain; charset=utf-8") // статическое имя — не может отказать
@@ -302,12 +302,12 @@ export fn ServerResponse.text(status StatusCode, s str) -> ServerResponse {
 }
 
 /// `ServerResponse.text` — DEPRECATED bare-`int` form, see the section banner above.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerResponse.text(status int, s str) -> ServerResponse =>
     ServerResponse.text(unsafe { StatusCode.new_unchecked(status) }, s)
 
 /// `text/html; charset=utf-8` response.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerResponse.html(status StatusCode, s str) -> ServerResponse {
     mut h = HeaderMap.new()
     ro _ = h.insert("Content-Type", "text/html; charset=utf-8") // статическое имя — не может отказать
@@ -315,12 +315,12 @@ export fn ServerResponse.html(status StatusCode, s str) -> ServerResponse {
 }
 
 /// `ServerResponse.html` — DEPRECATED bare-`int` form, see the section banner above.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerResponse.html(status int, s str) -> ServerResponse =>
     ServerResponse.html(unsafe { StatusCode.new_unchecked(status) }, s)
 
 /// Raw-bytes response with an explicit Content-Type.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerResponse.bytes(status StatusCode, content_type str, data []u8) -> ServerResponse {
     mut h = HeaderMap.new()
     ro _ = h.insert("Content-Type", content_type) // статическое имя — не может отказать
@@ -328,22 +328,22 @@ export fn ServerResponse.bytes(status StatusCode, content_type str, data []u8) -
 }
 
 /// `ServerResponse.bytes` — DEPRECATED bare-`int` form, see the section banner above.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerResponse.bytes(status int, content_type str, data []u8) -> ServerResponse =>
     ServerResponse.bytes(unsafe { StatusCode.new_unchecked(status) }, content_type, data)
 
 /// Bodyless response (204/304/…).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerResponse.empty(status StatusCode) -> ServerResponse =>
     { status, headers: HeaderMap.new(), body: []u8.new(), stream: None, background: None, upgrade: None }
 
 /// `ServerResponse.empty` — DEPRECATED bare-`int` form, see the section banner above.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerResponse.empty(status int) -> ServerResponse =>
     ServerResponse.empty(unsafe { StatusCode.new_unchecked(status) })
 
 /// Redirect response (`Location: location`).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerResponse.redirect(status StatusCode, location str) -> ServerResponse {
     mut h = HeaderMap.new()
     ro _ = h.insert("Location", location) // статическое имя — не может отказать
@@ -351,7 +351,7 @@ export fn ServerResponse.redirect(status StatusCode, location str) -> ServerResp
 }
 
 /// `ServerResponse.redirect` — DEPRECATED bare-`int` form, see the section banner above.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerResponse.redirect(status int, location str) -> ServerResponse =>
     ServerResponse.redirect(unsafe { StatusCode.new_unchecked(status) }, location)
 
@@ -371,11 +371,11 @@ export fn ServerResponse.redirect(status int, location str) -> ServerResponse =>
 // write-backpressure the deferred marker asked for; no new runtime primitive.
 
 /// Wrap a closure as a streamed body's chunk source. `f` returns `None` at EOF.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn stream_body(f fn() -> Option[[]u8]) -> StreamBody => { f }
 
 /// Pull the next chunk (`None` = end of stream).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn StreamBody @next_chunk() -> Option[[]u8] => (@f)()
 
 /// Streamed body over a pre-built, finite list of chunks — deterministic,
@@ -383,7 +383,7 @@ export fn StreamBody @next_chunk() -> Option[[]u8] => (@f)()
 /// (e.g. fan-out progress events arriving over time) wrap a `ChanReader.recv()`
 /// loop in `stream_body(...)` directly instead (see server_test.nv for the
 /// pattern).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn StreamBody.from_chunks(chunks [][]u8) -> StreamBody {
     mut idx = 0
     stream_body(|| {
@@ -401,19 +401,19 @@ export fn StreamBody.from_chunks(chunks [][]u8) -> StreamBody {
 /// `producer` as the socket accepts writes). Use for any body whose total
 /// length isn't known ahead of time; `ServerResponse.sse` below is the
 /// `text/event-stream` specialisation. `[M-178-server-streaming]`
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerResponse.stream(status StatusCode, headers HeaderMap, producer StreamBody) -> ServerResponse =>
     { status, headers, body: []u8.new(), stream: Some(producer), background: None, upgrade: None }
 
 /// `ServerResponse.stream` — DEPRECATED bare-`int` form (see `.text`'s section banner above).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerResponse.stream(status int, headers HeaderMap, producer StreamBody) -> ServerResponse =>
     ServerResponse.stream(unsafe { StatusCode.new_unchecked(status) }, headers, producer)
 
 /// `text/event-stream` (SSE) response — sets the standard no-cache headers and
 /// streams `producer`'s chunks as the raw SSE wire bytes (format each chunk
 /// with `sse_event` below).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerResponse.sse(producer StreamBody) -> ServerResponse {
     mut h = HeaderMap.new()
     ro _ = h.insert("Content-Type", "text/event-stream; charset=utf-8") // статическое имя — не может отказать
@@ -424,20 +424,20 @@ export fn ServerResponse.sse(producer StreamBody) -> ServerResponse {
 
 /// Whether this response streams its body via a chunk producer (vs. a fixed
 /// in-memory buffer).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerResponse @is_streaming() -> bool => @stream.is_some()
 
 /// Take the stream producer (`None` for fixed-body responses). `StreamBody` is
 /// a cheap value (closure handle, no owned resource) — no move/consume
 /// semantics needed.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerResponse @take_stream() -> Option[StreamBody] => @stream
 
 /// Attach `BackgroundTasks` to run AFTER this response's bytes are fully
 /// written to the client (FastAPI `response.background`-analog, Plan
 /// 222.16). Fluent setter (D117/D409): mutate-in-place + `-> @`, mirrors
 /// `@header`/`@body` above.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerResponse mut @background(tasks BackgroundTasks) -> @ {
     @background = Some(tasks)
 }
@@ -446,7 +446,7 @@ export fn ServerResponse mut @background(tasks BackgroundTasks) -> @ {
 /// The connection driver (`http.servernet.handle_connection`) calls this
 /// AFTER writing the response to the socket, then `@drain()`s the result —
 /// see `background.nv`'s file banner for the graceful-shutdown TODO.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerResponse @take_background() -> Option[BackgroundTasks] => @background
 
 /// Mark this response as a protocol upgrade: `h` gets the live `TcpStream`
@@ -454,7 +454,7 @@ export fn ServerResponse @take_background() -> Option[BackgroundTasks] => @backg
 /// connection driver does NOT close/continue keep-alive on it afterward (see
 /// `@take_upgrade`'s own doc-comment / the `upgrade` field's banner above).
 /// Fluent setter (D117/D409), mirrors `@background` above.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerResponse mut @upgrade(h fn(TcpStream) Net -> ()) -> @ {
     @upgrade = Some(h)
 }
@@ -463,13 +463,13 @@ export fn ServerResponse mut @upgrade(h fn(TcpStream) Net -> ()) -> @ {
 /// connection driver (`http.servernet.serve_connection`, serve.nv) calls this
 /// AFTER writing this response's bytes to the socket; `Some(h)` means: hand
 /// the socket to `h` instead of the normal keep-alive continuation/close.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerResponse @take_upgrade() -> Option[fn(TcpStream) Net -> ()] => @upgrade
 
 /// Format one SSE event's wire bytes (WHATWG SSE): optional `event:` line +
 /// one `data:` line per `\n`-separated line of `data` + the blank-line
 /// terminator. Ready to hand straight to a `StreamBody` producer.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn sse_event(event str, data str) -> []u8 {
     consume sb = StringBuilder.new()
     sb.cap(32 + data.byte_len())
@@ -494,7 +494,7 @@ export fn sse_event(event str, data str) -> []u8 {
 /// literals, not network input — an invalid name/CR-LF value is a caller bug,
 /// so `insert` panics (`!!`) instead of silently swallowing the error. Dynamic
 /// (network-derived) header values go through `headers().insert(n, v)?` directly.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerResponse mut @header(name str, value str) -> @ {
     @headers.insert(name, value) ?? panic("header: invariant — caller-authored name/value must be valid (network-derived values go through headers().insert(n, v)?)")
 }
@@ -506,20 +506,20 @@ export fn ServerResponse mut @header(name str, value str) -> @ {
 /// response is meaningless (the producer wins on the wire).
 /// Property-style by arity (D84/D117/D409): fluent setter returns `@`
 /// (owner 2026-07-23: `with_body` was a second door — retired pre-release).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerResponse mut @body(data []u8) -> @ {
     @body = data
 }
 
 /// Typed status (borrow). Mirrors client-side `Response @status()` (message.nv)
 /// — plan 222.5 §4а item 3 unification.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerResponse @status() -> StatusCode => @status
 
 /// Status code as a raw `int` (borrow). Kept alongside `@status()` above —
 /// existing call-sites compare against bare int literals (`resp.status_code()
 /// == 200`); unchanged return type, now bridges from the typed field.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerResponse @status_code() -> int => @status.code()
 
 // ── Handler (newtype over the fn type — Go HandlerFunc, D52/D55) ──────────────
@@ -534,8 +534,8 @@ export fn ServerResponse @status_code() -> int => @status.code()
 /// against a newtype-over-fn expectation mis-codegens its param as `nova_int`
 /// — spell handlers closure-FULL (`fn(req ServerRequest) -> ServerResponse`),
 /// same known limitation middleware_test.nv documents for bare fn-types.
-#stable(since = "0.1")
-export type Handler[E forbid Exclusive SameThread] fn(ServerRequest) E -> ServerResponse
+#stable(since: "0.1")
+export type Handler[E forbid Exclusive SameThread MainThread] fn(ServerRequest) E -> ServerResponse
 
 // ── serve_once: the pure request→response driver (mock-testable, no sockets) ──
 //
@@ -549,8 +549,8 @@ export type Handler[E forbid Exclusive SameThread] fn(ServerRequest) E -> Server
 /// `http.servernet`'s live socket runner can inspect `@is_streaming()`
 /// before picking the fixed vs. chunked write path (`serve_once` stays the
 /// single-shot pure entry point mock tests use).
-#stable(since = "0.1")
-export fn route_once(router Router, raw []u8) -> ServerResponse {
+#stable(since: "0.1")
+export fn route_once[E effects](router Router[E], raw []u8) E -> ServerResponse {
     match parse_request(raw) {
         Ok(req) => router.dispatch(req)
         Err(_)  => ServerResponse.text(400, "400 bad request")
@@ -566,8 +566,8 @@ export fn route_once(router Router, raw []u8) -> ServerResponse {
 /// callback adapter that closes over `limits` for `http.serve.serve_router`
 /// to use; ordinary callers keep using plain `route_once`/`router_callback`
 /// (default `MultipartLimits.new()`, unchanged).
-#stable(since = "0.1")
-export fn route_once_with_multipart_limits(router Router, raw []u8, limits MultipartLimits) -> ServerResponse {
+#stable(since: "0.1")
+export fn route_once_with_multipart_limits[E effects](router Router[E], raw []u8, limits MultipartLimits) E -> ServerResponse {
     match parse_request(raw) {
         Ok(mut req) => {
             req.multipart_limits(limits)
@@ -586,8 +586,8 @@ export fn route_once_with_multipart_limits(router Router, raw []u8, limits Multi
 /// `route_once` + `serialize_response_head`/`encode_chunk` directly for TRUE
 /// incremental delivery — that is the whole point of streaming, see
 /// servernet.nv `handle_connection`.
-#stable(since = "0.1")
-export fn serve_once(router Router, raw []u8) -> []u8 {
+#stable(since: "0.1")
+export fn serve_once[E effects](router Router[E], raw []u8) E -> []u8 {
     ro resp = route_once(router, raw)
     if resp.is_streaming() { drain_stream_to_bytes(resp) } else { serialize_response(resp) }
 }

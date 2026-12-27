@@ -88,11 +88,11 @@ import std.runtime.sync.{Mutex}
 /// Log level, Rust `log`-crate order (`Trace` lowest/noisiest .. `Error`
 /// highest). `@rank()` gives the total order `real_log()`'s threshold check
 /// compares; `@tag()` is the uppercase prefix a printed line carries.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type Level enum Trace | Debug | Info | Warn | Error
 
 /// Numeric rank, `Trace` (0) .. `Error` (4) — higher = more severe.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Level @rank() -> int {
     match @ {
         Trace => 0
@@ -104,7 +104,7 @@ export fn Level @rank() -> int {
 }
 
 /// Uppercase line prefix (`"TRACE"`, `"DEBUG"`, `"INFO"`, `"WARN"`, `"ERROR"`).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Level @tag() -> str {
     match @ {
         Trace => "TRACE"
@@ -120,7 +120,7 @@ export fn Level @tag() -> str {
 /// an env var must not take the process down). Instance method on the
 /// SOURCE type (nv-coding-style §1a "fifth door" — a static `Level.parse(s)`
 /// constructor is the forbidden form; canon is `s.to_level()`).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn str @to_level() -> Level {
     ro low = @to_ascii_lower()
     if low == "trace" { Level.Trace }
@@ -134,7 +134,7 @@ export fn str @to_level() -> Level {
 /// Ambient logging capability — one op per `Level` variant.
 // 5-уровневая форма — решение владельца 2026-08-01 (Plan 222.20 §Q3,
 // [M-log-levels-standard-plus-threshold]).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type Log effect {
     trace(msg str) -> ()
     debug(msg str) -> ()
@@ -167,7 +167,7 @@ fn log_threshold_from_env() -> Level {
 /// effect is inferred from this fn's own `-> Effect[Log]` return type,
 /// installed lazily on first ambient use — no `with` required in
 /// production code.
-#stable(since = "0.1")
+#stable(since: "0.1")
 #default_handler
 export fn real_log() -> Effect[Log] {
     ro min = log_threshold_from_env()
@@ -213,7 +213,7 @@ fn write_log_line(line str) Io -> () {
 /// (by then every concurrent producer inside that block has already joined,
 /// so the post-block read needs no lock of its own) — API fully compatible,
 /// zero call-site changes.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn capture_log(mut lines []str) -> Effect[Log] {
     ro lock = Mutex.new()
     effect Log {
@@ -235,14 +235,14 @@ fn capture_push(mutex Mutex, mut lines []str, msg str) {
 /// marker. The plain `[]str` of `capture_log` is not `#share`; an `Effect`
 /// over it is inferred `Exclusive` and is refused when its ops run in
 /// another fiber (point "handler" of D441 §3).
-#stable(since = "0.1")
+#stable(since: "0.1")
 #share
 export type SharedLines value priv {
     ro lock  Mutex
     lines []str
 }
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn SharedLines.new() -> SharedLines => { lock: Mutex.new(), lines: [] }
 
 /// A copy of the lines so far -- made under the lock.
@@ -250,7 +250,7 @@ export fn SharedLines.new() -> SharedLines => { lock: Mutex.new(), lines: [] }
 /// `@lines` is an alias of the list, not a copy (D230): returned as is, it
 /// would be read after the unlock while `@push` appends to the same list
 /// from another fiber. `.clone()` is an owned copy.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn SharedLines @lines() -> []str {
     consume g = @lock.lock()
     ro snapshot = @lines.clone()
@@ -260,7 +260,7 @@ export fn SharedLines @lines() -> []str {
 /// `capture_log` over a `SharedLines` sink: same handler, same order, but
 /// the value is safe to carry across a fiber boundary (`serve_policy_smoke`
 /// installs it around an accept loop whose detached connections log).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn capture_log_shared(mut sink SharedLines) -> Effect[Log] {
     effect Log {
         trace(msg str) -> () { sink.push(msg) }

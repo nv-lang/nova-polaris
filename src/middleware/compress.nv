@@ -30,7 +30,7 @@ import compress.{gzip_encode, CompressLevel}
 
 /// Build the middleware. Defaults: `min_size` = 1024 bytes, default gzip
 /// level (`CompressLevel.fastest()/default()/best()`).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn compression(min_size int = 1024, level CompressLevel = CompressLevel.default()) -> Middleware {
     middleware(fn(req ServerRequest, next Handler) -> ServerResponse => compress_apply(min_size, level, next, req))
 }

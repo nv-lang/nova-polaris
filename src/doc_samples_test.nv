@@ -69,7 +69,7 @@ fn hdr(resp ServerResponse, name str) -> str {
 // ═══════════════════════════════════════════════════════════════════════
 
 test "overview: minimal handler, routed and served without a socket" {
-    mut app = Router.new()
+    mut app = Router[()].new()
     app.get("/hello/{name}", fn(req ServerRequest) -> ServerResponse {
         ro name = req.param("name") ?? "world"
         ServerResponse.text(StatusCode.OK, "hello, ${name}")
@@ -85,7 +85,7 @@ test "overview: minimal handler, routed and served without a socket" {
 /// Never called from a test (needs a live listener); compiling this
 /// function is the proof the signatures below are real.
 fn overview_main() Net Time Detach -> () {
-    mut app = Router.new()
+    mut app = Router[()].new()
     app.get("/hello/{name}", fn(req ServerRequest) -> ServerResponse {
         ro name = req.param("name") ?? "world"
         ServerResponse.text(StatusCode.OK, "hello, ${name}")
@@ -100,14 +100,14 @@ fn overview_main() Net Time Detach -> () {
 // ═══════════════════════════════════════════════════════════════════════
 
 test "routing: statement-form registration with !!" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/health", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "ok"))!!
     ro wire = serve_once(r, get_req("/health"))
     assert(status_line(wire) == "HTTP/1.1 200 OK")
 }
 
-fn chained_routes() -> Result[Router, HttpError] {
-    mut r = Router.new()
+fn chained_routes() -> Result[Router[()], HttpError] {
+    mut r = Router[()].new()
     r.get("/a", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "a"))?
      .post("/b", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "b"))
 }
@@ -116,14 +116,14 @@ test "routing: ?-chain inside a Result-returning fn, and !!-chain on an rvalue" 
     ro r1 = chained_routes()!!
     assert(status_line(serve_once(r1, get_req("/a"))) == "HTTP/1.1 200 OK")
 
-    ro r2 = Router.new()
+    ro r2 = Router[()].new()
         .get("/x", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "x"))!!
         .post("/y", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "y"))!!
     assert(status_line(serve_once(r2, post_req("/y", ""))) == "HTTP/1.1 200 OK")
 }
 
 test "routing: {name} path params and {*rest} catch-all" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/users/{id}", fn(req ServerRequest) -> ServerResponse {
         ro id = req.param("id") ?? "?"
         ServerResponse.text(StatusCode.OK, "id=${id}")
@@ -138,7 +138,7 @@ test "routing: {name} path params and {*rest} catch-all" {
 }
 
 test "routing: MethodRouter composes get(h).post(h2) on one path, 405+Allow otherwise" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.route("/widgets",
         get(fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "list"))
             .post(fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.CREATED, "made")))!!
@@ -151,19 +151,19 @@ test "routing: MethodRouter composes get(h).post(h2) on one path, 405+Allow othe
 }
 
 test "routing: nest merges a sub-router's routes under a prefix" {
-    mut api = Router.new()
+    mut api = Router[()].new()
     api.get("/widgets/{id}", fn(req ServerRequest) -> ServerResponse {
         ro id = req.param("id") ?? "?"
         ServerResponse.text(StatusCode.OK, "widget ${id}")
     })!!
 
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.nest("/api", api)!!
     assert(wire_str(serve_once(r, get_req("/api/widgets/9"))).contains("widget 9"))
 }
 
 test "routing: Router.fallback (global 404) vs MethodRouter.fallback (per-route 405)" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.fallback(fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.NOT_FOUND, "custom 404"))
     mut mr = get(fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "ok"))
     mr.fallback(fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.METHOD_NOT_ALLOWED, "custom 405"))
@@ -174,7 +174,7 @@ test "routing: Router.fallback (global 404) vs MethodRouter.fallback (per-route 
 }
 
 test "routing: a duplicate/conflicting route registration is a typed Err, not a panic" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/dup", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "first"))!!
     ro second = r.route("/dup", get(fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "second")))
     assert(match second { Err(_) => true, Ok(_) => false })
@@ -185,7 +185,7 @@ test "routing: a duplicate/conflicting route registration is a typed Err, not a 
 // ═══════════════════════════════════════════════════════════════════════
 
 test "handlers-response: ServerRequest accessors — param/query_param/header/body_bytes" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.post("/echo/{tag}", fn(req ServerRequest) -> ServerResponse {
         ro tag = req.param("tag") ?? "?"
         ro q = req.query_param("q") ?? "?"
@@ -243,7 +243,7 @@ type Widget value { ro name str }
 // NOT implemented — see roadmap.md).
 
 test "handlers-response: typed extractors — PathParam/Query/Json via FromRequest" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.post("/widgets/{id}", fn(req ServerRequest) -> ServerResponse {
         match PathParam[WidgetId].from_request(req) {
             Ok(p) => match Query[WidgetQuery].from_request(req) {
@@ -262,7 +262,7 @@ test "handlers-response: typed extractors — PathParam/Query/Json via FromReque
 }
 
 test "handlers-response: Bytes/Text/Headers extractors never fail on well-formed input" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.post("/raw", fn(req ServerRequest) -> ServerResponse {
         ro n = Bytes.from_request(req)!!.data().len()
         ro t = Text.from_request(req)!!.data()
@@ -282,7 +282,7 @@ test "handlers-response: StatusCode — named constants, validated new(), unsafe
 }
 
 test "handlers-response: multipart/form-data — fields and file uploads" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.post("/upload", fn(req ServerRequest) -> ServerResponse {
         match Multipart.from_request(req) {
             Ok(mp) => {
@@ -360,7 +360,7 @@ fn add_note(req AddNoteReq) -> ServerResponse =>
     ServerResponse.text(StatusCode.OK, "id=${req.id.id} pinned=${req.opts.pinned} text=${req.note.text}")
 
 test "extractors: FromPath+FromQuery+FromBody bundle registered via bare-sugar post_typed_h; first Err short-circuits" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.post_typed_h[AddNoteReq]("/notes/{id}", add_note)!!
 
     ro body = "{\"text\":\"hi\"}"
@@ -374,7 +374,7 @@ test "extractors: FromPath+FromQuery+FromBody bundle registered via bare-sugar p
 }
 
 test "extractors: TypedRoute + Router.@get_typed record shapes; Router.introspect() feeds openapi_handler" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get_typed("/notes/{id}", TypedRoute{
         handler: fn(req ServerRequest) -> ServerResponse {
             match PathParam[NoteIdParam].from_request(req) {
@@ -413,7 +413,7 @@ fn tag_layer(tag str) -> Middleware {
 }
 
 test "middleware: canon middleware(fn(req, next)) form; first .use() call is outermost" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.use(tag_layer("A"))
     r.use(tag_layer("B"))
     r.get("/x", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "base"))!!
@@ -423,7 +423,7 @@ test "middleware: canon middleware(fn(req, next)) form; first .use() call is out
 }
 
 test "middleware: @then composes two middlewares into one (same order as two .use() calls)" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.use(tag_layer("A").then(tag_layer("B")))
     r.get("/x", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "base"))!!
     ro wire = serve_once(r, get_req("/x"))
@@ -437,7 +437,7 @@ test "middleware: @then composes two middlewares into one (same order as two .us
 test "batteries: cors — preflight answered 204, simple request decorated" {
     mut c = Cors.new()
     c.allow_origin("https://app.example")
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.use(cors(c))
     r.get("/x", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "ok"))!!
 
@@ -451,7 +451,7 @@ test "batteries: cors — preflight answered 204, simple request decorated" {
 }
 
 test "batteries: compress — gzip only above min_size and when the client accepts it" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.use(compression())
     consume sb = StringBuilder.new()
     mut i = 0
@@ -469,7 +469,7 @@ test "batteries: log — one line per request, X-Request-Id propagated" {
     mut lines []str = []
     ro cfg = AccessLog.new()
     with Time = th.fixed_ms(0), Log = capture_log(lines) {
-        mut r = Router.new()
+        mut r = Router[()].new()
         r.use(logger(cfg))
         r.get("/x", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "ok"))!!
         ro resp = route_once(r, get_req("/x"))
@@ -481,7 +481,7 @@ test "batteries: log — one line per request, X-Request-Id propagated" {
 
 test "batteries: ratelimit — burst within capacity passes, then 429 + Retry-After" {
     with Time = th.fixed_ms(0) {
-        mut r = Router.new()
+        mut r = Router[()].new()
         r.use(ratelimit(1, 1.0))
         r.get("/x", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "ok"))!!
         assert(route_once(r, get_req("/x")).status_code() == 200)
@@ -496,7 +496,7 @@ test "batteries: ratelimit — burst within capacity passes, then 429 + Retry-Af
 // ═══════════════════════════════════════════════════════════════════════
 
 test "auth: Bearer extractor — token in, 401 out on a missing/wrong-scheme header" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/who", fn(req ServerRequest) -> ServerResponse {
         match Bearer.from_request(req) {
             Ok(b)  => ServerResponse.text(StatusCode.OK, "tok=${b.token()}")
@@ -508,7 +508,7 @@ test "auth: Bearer extractor — token in, 401 out on a missing/wrong-scheme hea
 }
 
 test "auth: BasicAuth extractor decodes user:pass" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/basic", fn(req ServerRequest) -> ServerResponse {
         match BasicAuth.from_request(req) {
             Ok(a)  => ServerResponse.text(StatusCode.OK, "u=${a.user()}")
@@ -527,7 +527,7 @@ test "auth: require_jwt middleware guard + JwtAuth.claims_at[T] inside the handl
     with Time = th.fixed_ms(1_500_000_000) {
         ro secret = "sample-secret".bytes()
         ro auth = JwtAuth.new(secret)
-        mut r = Router.new()
+        mut r = Router[()].new()
         r.use(require_jwt(auth))
         r.get("/me", fn(req ServerRequest) -> ServerResponse {
             match auth.claims_at[AuthClaims](req, 1_500_000_000) {
@@ -540,7 +540,7 @@ test "auth: require_jwt middleware guard + JwtAuth.claims_at[T] inside the handl
 }
 
 test "auth: CookieJar + Set-Cookie round-trip" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/set", fn(req ServerRequest) -> ServerResponse {
         ro c = "sid=xyz; Path=/; Max-Age=60; Secure; HttpOnly; SameSite=Lax".to_setcookie()!!
         mut resp = ServerResponse.text(StatusCode.OK, "ok")
@@ -563,7 +563,7 @@ test "auth: CookieJar + Set-Cookie round-trip" {
 test "auth: session assigns + persists a session id via cookie" {
     with Time = th.fixed_ms(1_000), Random = th.seeded(7), SessionStore = memory_session_store(60_000) {
         ro cfg = SessionConfig.new().with_cookie_name("sess")
-        mut r = Router.new()
+        mut r = Router[()].new()
         r.use(session(cfg))
         r.get("/s", fn(req ServerRequest) -> ServerResponse {
             ro sid = req.param("session_id") ?? "?"
@@ -589,7 +589,7 @@ fn static_fixture() -> EmbeddedDir =>
     ])
 
 test "static-files: serve embedded assets — mime, ETag, index resolution, 404" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/assets/{*path}", static_handler(static_fixture(), Static.new(), "path"))!!
 
     ro txt = route_once(r, get_req("/assets/notes/readme.txt"))
@@ -602,7 +602,7 @@ test "static-files: serve embedded assets — mime, ETag, index resolution, 404"
 
     // empty {*path} can't come through the router (no request maps to it) —
     // call serve_path directly to serve the index file, same as static_handler does.
-    mut r2 = Router.new()
+    mut r2 = Router[()].new()
     r2.get("/", fn(req ServerRequest) -> ServerResponse =>
         serve_path(static_fixture(), Static.new(), "", req))!!
     ro idx = route_once(r2, get_req("/"))
@@ -644,7 +644,7 @@ fn ws_echo_handler(req ServerRequest) -> ServerResponse {
 }
 
 test "websocket: a non-upgrade request is rejected before any socket work" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/ws", ws_echo_handler)!!
     ro wire = serve_once(r, get_req("/ws"))
     assert(status_line(wire) != "HTTP/1.1 101 Switching Protocols")
@@ -695,7 +695,7 @@ test "serving: Log — info/error lines captured, no stdout scraping" {
 }
 
 test "serving: SSE — text/event-stream headers + event/data framing" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/events", fn(req ServerRequest) -> ServerResponse {
         ro chunks [][]u8 = [sse_event("tick", "1"), sse_event("done", "bye")]
         ServerResponse.sse(StreamBody.from_chunks(chunks))
@@ -737,7 +737,7 @@ fn lookup(id str) -> Result[str, HttpError] {
 }
 
 test "errors: a plain Result[T, HttpError] helper composes into a handler via the blanket" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/items/{id}", fn(req ServerRequest) -> ServerResponse =>
         lookup(req.param("id") ?? "").into_response())!!
 

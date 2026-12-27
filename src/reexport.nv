@@ -10,4 +10,4 @@
 
 module polaris
 
-export import http.{StatusCode, HttpError, SetCookie}
+export import http.{StatusCode, HttpError, SetCookie, Method}
