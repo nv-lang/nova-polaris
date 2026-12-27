@@ -1,0 +1,43 @@
+module section8.app.main
+
+import polaris.{Method, RouteTable, routes, Http, ServerRequest, ServerResponse, serve_once}
+
+type SpDb effect { fn load() -> str }
+type SpClock effect { fn tick() -> str }
+
+#http(path: "/health")
+fn sp_health(req ServerRequest) -> ServerResponse =>
+    ServerResponse.text(200, "static health")
+
+#http(path: "/db")
+fn sp_db(req ServerRequest) SpDb -> ServerResponse =>
+    ServerResponse.text(200, "${req.path()}=${SpDb.load()}")
+
+#http(path: "/db", method: Method.Post)
+fn sp_report(req ServerRequest) SpDb SpClock -> ServerResponse =>
+    ServerResponse.text(200, "${SpDb.load()} at ${SpClock.tick()}")
+
+fn check_table[E effects](table RouteTable[E]) E {
+    ro health = unsafe { serve_once(table, "GET /health HTTP/1.1\r\nHost: x\r\n\r\n".bytes()).to_str_unchecked() }
+    ro database = unsafe { serve_once(table, "GET /db HTTP/1.1\r\nHost: x\r\n\r\n".bytes()).to_str_unchecked() }
+    ro report = unsafe { serve_once(table, "POST /db HTTP/1.1\r\nHost: x\r\n\r\n".bytes()).to_str_unchecked() }
+    assert(health.starts_with("HTTP/1.1 200"))
+    assert(database.starts_with("HTTP/1.1 200"))
+    assert(report.starts_with("HTTP/1.1 200"))
+    assert(health.contains("static health"))
+    assert(database.contains("/db=db"))
+    assert(report.contains("db at clock"))
+}
+
+fn main() Io {
+    ro first RouteTable[SpDb SpClock] = routes(sp_health, sp_db, sp_report)
+    ro second = routes(sp_health, sp_report, sp_db)
+    with SpClock = effect SpClock { tick() -> str => "clock" } {
+        check_table(first)
+        check_table(second)
+        check_table(routes(sp_db, sp_health, sp_report))
+        check_table(routes(sp_db, sp_report, sp_health))
+        check_table(routes(sp_report, sp_health, sp_db))
+        check_table(routes(sp_report, sp_db, sp_health))
+    }
+}

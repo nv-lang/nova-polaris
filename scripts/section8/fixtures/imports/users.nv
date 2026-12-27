@@ -1,0 +1,7 @@
+module section8.app.users
+
+import polaris.{Http, ServerRequest, ServerResponse}
+
+#http(path: "/users")
+export fn handler(request ServerRequest) -> ServerResponse =>
+    ServerResponse.text(200, "users-42")
