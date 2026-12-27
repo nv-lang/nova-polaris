@@ -53,7 +53,8 @@ fn make_handler(r Router) -> fn([]u8) -> ServerResponse =>
     fn(raw []u8) -> ServerResponse { route_once(r, raw) }
 
 test "servernet: recover-500 — handler panic -> 500, connection stays alive for the NEXT request, panic logged" {
-    with Net = real_net() {
+    // Leave Time operations to the standard real clock and scheduler.
+    with Net = real_net(), Time = effect Time {} {
         consume lst = match TcpListener.bind(SocketAddr.loopback(0)) {
             Ok(consume l) => l
             Err(_) => { assert(false); return }

@@ -68,8 +68,9 @@ test "HTTPS: fixed and streaming responses with write idle enabled" {
     exercise_tls_responses(true)
 }
 
-fn exercise_tls_responses(timed bool) Net Time Detach {
-    with Net = real_net() {
+fn exercise_tls_responses(timed bool) Detach {
+    // Leave Time operations to the standard real clock and scheduler.
+    with Net = real_net(), Time = effect Time {} {
         ro (tx, rx) = Channel[u16].new(1)
         ro stop = CancelToken.new()
         ro hits = AtomicIntCell.new(0)
@@ -134,7 +135,7 @@ fn expect_deadline(port int, partial str, minimum_ms int) Net Time {
 }
 
 test "HTTPS: one slot covers handshake, failure, timeout, idle and one-request close" {
-    with Net = real_net() {
+    with Net = real_net(), Time = effect Time {} {
         ro (tx, rx) = Channel[u16].new(1)
         ro stop = CancelToken.new()
         ro hits = AtomicIntCell.new(0)
@@ -189,7 +190,7 @@ test "HTTPS: one slot covers handshake, failure, timeout, idle and one-request c
 }
 
 test "HTTPS: truncated frames never dispatch and handshake deadline ends before HTTP" {
-    with Net = real_net() {
+    with Net = real_net(), Time = effect Time {} {
         ro (tx, rx) = Channel[u16].new(1)
         ro stop = CancelToken.new()
         ro hits = AtomicIntCell.new(0)
@@ -256,7 +257,7 @@ fn connect_with_alpn(port int) Net -> TlsStream {
 }
 
 test "HTTPS: two listeners sample one provider per connection and retain live sessions" {
-    with Net = real_net() {
+    with Net = real_net(), Time = effect Time {} {
         ro (tx, rx) = Channel[u16].new(2)
         ro stop = CancelToken.new()
         ro hits = AtomicIntCell.new(0)

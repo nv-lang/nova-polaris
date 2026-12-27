@@ -31,7 +31,8 @@ import polaris.net.{ServerPolicy, serve}
 fn echo_handler(_body []u8) -> ServerResponse => ServerResponse.text(200, "ok")
 
 test "serve(): a cancelled stop token ends the accept loop and serve() returns" {
-    with Net = real_net() {
+    // Leave Time operations to the standard real clock and scheduler.
+    with Net = real_net(), Time = effect Time {} {
         ro (done_tx, done_rx) = Channel[bool].new(1)
         ro tok = CancelToken.new()
         with Fail[TimeoutError] = |_e| interrupt () {
