@@ -272,7 +272,7 @@ export fn JwtAuth @claims_at[T Deserialize](req ServerRequest, now_ms u64) -> Re
 // not from a plain `Handler` body, so declaring `Time` here and calling
 // `Timestamp.now()` is ordinary row-checked usage (ambient default in prod,
 // `with Time = th.fixed_ms(...)` in tests).
-fn jwt_guard_apply(auth JwtAuth, next Handler, req ServerRequest) Time -> ServerResponse {
+fn jwt_guard_apply(auth JwtAuth, next Handler[Time], req ServerRequest) Time -> ServerResponse {
     ro verdict = jwt_verify_only(auth, req)
     match verdict {
         Ok(_)  => next(req)
@@ -302,9 +302,9 @@ fn jwt_verify_only(auth JwtAuth, req ServerRequest) Time -> Result[(), HttpError
 /// production sees the real clock (`#default_handler`, D431), tests wrap
 /// with `with Time = th.fixed_ms(now_ms) { ... }`.
 #stable(since: "0.1")
-export fn require_jwt(auth JwtAuth) Time -> Middleware {
+export fn require_jwt(auth JwtAuth) -> Middleware[Time] {
     ro a = auth
-    middleware(fn(req ServerRequest, next Handler) Time -> ServerResponse => jwt_guard_apply(a, next, req))
+    middleware[Time](fn(req ServerRequest, next Handler[Time]) Time -> ServerResponse => jwt_guard_apply(a, next, req))
 }
 
 // ── CookieJar (axum-extra shape) + Set-Cookie response helper ─────────────
@@ -551,7 +551,7 @@ fn fresh_session_id() Random -> str => Hex.encode(Random.bytes(16))
 // resolved against whatever `with SessionStore = ...` is active at request
 // time, so this fn's row stays `Random` only (no `SessionStore`, no `Time`).
 fn session_apply(cookie_name str, ttl_s int, sec bool, honly bool, ssite SameSite,
-                 next Handler, mut req ServerRequest) Random -> ServerResponse {
+                 next Handler[Random], mut req ServerRequest) Random -> ServerResponse {
     match session_id_of(req, cookie_name) {
         Some(sid) => {
             // Existing session cookie: expose the id to the handler via
@@ -593,13 +593,13 @@ fn session_apply(cookie_name str, ttl_s int, sec bool, honly bool, ssite SameSit
 /// `Random` row supplies session-id entropy (§Q4) — its cryptographic
 /// strength is the installed handler's responsibility.
 #stable(since: "0.1")
-export fn session(cfg SessionConfig) Random -> Middleware {
+export fn session(cfg SessionConfig) -> Middleware[Random] {
     // Unpack OUTSIDE the closure (see session_apply note).
     ro cookie_name = cfg.cookie_name
     ro ttl_s = (cfg.ttl_ms / 1000) as int
     ro sec = cfg.secure
     ro honly = cfg.http_only
     ro ssite = cfg.same_site
-    middleware(fn(mut req ServerRequest, next Handler) Random -> ServerResponse =>
+    middleware[Random](fn(mut req ServerRequest, next Handler[Random]) Random -> ServerResponse =>
         session_apply(cookie_name, ttl_s, sec, honly, ssite, next, req))
 }

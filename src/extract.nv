@@ -583,10 +583,9 @@ export type TypedRoute value {
 /// non-generic method's name breaking codegen on the pre-existing call
 /// sites, even with zero calls to the new overload. `TypedRoute` itself is
 /// always concrete by construction (a plain struct literal, see its own doc
-/// comment above) — no overload-name collision, no generic Router-method
-/// surface at all.
+/// comment above). The router retains its effect row.
 #stable(since: "0.1")
-export fn Router mut @get_typed(path str, t TypedRoute) -> Result[Router, HttpError] {
+export fn Router[E effects] mut @get_typed(path str, t TypedRoute) -> Result[Router[E], HttpError] {
     @get(path, t.handler)?
     @shapes.push(RouteInfo{path, method: "GET", req_shape: t.req_shape, resp_shape: t.resp_shape})
     Ok(@)
@@ -594,7 +593,7 @@ export fn Router mut @get_typed(path str, t TypedRoute) -> Result[Router, HttpEr
 
 /// Register a typed `POST` handler at `path` (see `@get_typed`).
 #stable(since: "0.1")
-export fn Router mut @post_typed(path str, t TypedRoute) -> Result[Router, HttpError] {
+export fn Router[E effects] mut @post_typed(path str, t TypedRoute) -> Result[Router[E], HttpError] {
     @post(path, t.handler)?
     @shapes.push(RouteInfo{path, method: "POST", req_shape: t.req_shape, resp_shape: t.resp_shape})
     Ok(@)
@@ -625,7 +624,7 @@ export fn Router mut @post_typed(path str, t TypedRoute) -> Result[Router, HttpE
 /// safe path this file's banner already documents), not stored generic fn
 /// values.
 #stable(since: "0.1")
-export fn Router mut @post_typed_h[T FromRequest + Reflect](path str, h fn(T) forbid Exclusive SameThread -> ServerResponse) -> Result[Router, HttpError] {
+export fn Router[E effects] mut @post_typed_h[T FromRequest + Reflect](path str, h fn(T) forbid Exclusive SameThread -> ServerResponse) -> Result[Router[E], HttpError] {
     @post(path, fn(req ServerRequest) -> ServerResponse {
         match T.from_request(req) {
             Ok(v)  => h(v)
@@ -651,7 +650,7 @@ export fn Router mut @post_typed_h[T FromRequest + Reflect](path str, h fn(T) fo
 
 /// Register a typed `PUT` handler at `path` (see `@get_typed`).
 #stable(since: "0.1")
-export fn Router mut @put_typed(path str, t TypedRoute) -> Result[Router, HttpError] {
+export fn Router[E effects] mut @put_typed(path str, t TypedRoute) -> Result[Router[E], HttpError] {
     @put(path, t.handler)?
     @shapes.push(RouteInfo{path, method: "PUT", req_shape: t.req_shape, resp_shape: t.resp_shape})
     Ok(@)
@@ -659,7 +658,7 @@ export fn Router mut @put_typed(path str, t TypedRoute) -> Result[Router, HttpEr
 
 /// Register a typed `DELETE` handler at `path` (see `@get_typed`).
 #stable(since: "0.1")
-export fn Router mut @delete_typed(path str, t TypedRoute) -> Result[Router, HttpError] {
+export fn Router[E effects] mut @delete_typed(path str, t TypedRoute) -> Result[Router[E], HttpError] {
     @delete(path, t.handler)?
     @shapes.push(RouteInfo{path, method: "DELETE", req_shape: t.req_shape, resp_shape: t.resp_shape})
     Ok(@)
@@ -667,7 +666,7 @@ export fn Router mut @delete_typed(path str, t TypedRoute) -> Result[Router, Htt
 
 /// Register a typed `PATCH` handler at `path` (see `@get_typed`).
 #stable(since: "0.1")
-export fn Router mut @patch_typed(path str, t TypedRoute) -> Result[Router, HttpError] {
+export fn Router[E effects] mut @patch_typed(path str, t TypedRoute) -> Result[Router[E], HttpError] {
     @patch(path, t.handler)?
     @shapes.push(RouteInfo{path, method: "PATCH", req_shape: t.req_shape, resp_shape: t.resp_shape})
     Ok(@)

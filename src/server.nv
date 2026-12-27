@@ -535,7 +535,7 @@ export fn ServerResponse @status_code() -> int => @status.code()
 /// — spell handlers closure-FULL (`fn(req ServerRequest) -> ServerResponse`),
 /// same known limitation middleware_test.nv documents for bare fn-types.
 #stable(since: "0.1")
-export type Handler[E forbid Exclusive SameThread] fn(ServerRequest) E -> ServerResponse
+export type Handler[E forbid Exclusive SameThread MainThread] fn(ServerRequest) E -> ServerResponse
 
 // ── serve_once: the pure request→response driver (mock-testable, no sockets) ──
 //
@@ -550,7 +550,7 @@ export type Handler[E forbid Exclusive SameThread] fn(ServerRequest) E -> Server
 /// before picking the fixed vs. chunked write path (`serve_once` stays the
 /// single-shot pure entry point mock tests use).
 #stable(since: "0.1")
-export fn route_once(router Router, raw []u8) -> ServerResponse {
+export fn route_once[E effects](router Router[E], raw []u8) E -> ServerResponse {
     match parse_request(raw) {
         Ok(req) => router.dispatch(req)
         Err(_)  => ServerResponse.text(400, "400 bad request")
@@ -567,7 +567,7 @@ export fn route_once(router Router, raw []u8) -> ServerResponse {
 /// to use; ordinary callers keep using plain `route_once`/`router_callback`
 /// (default `MultipartLimits.new()`, unchanged).
 #stable(since: "0.1")
-export fn route_once_with_multipart_limits(router Router, raw []u8, limits MultipartLimits) -> ServerResponse {
+export fn route_once_with_multipart_limits[E effects](router Router[E], raw []u8, limits MultipartLimits) E -> ServerResponse {
     match parse_request(raw) {
         Ok(mut req) => {
             req.multipart_limits(limits)
@@ -587,7 +587,7 @@ export fn route_once_with_multipart_limits(router Router, raw []u8, limits Multi
 /// incremental delivery — that is the whole point of streaming, see
 /// servernet.nv `handle_connection`.
 #stable(since: "0.1")
-export fn serve_once(router Router, raw []u8) -> []u8 {
+export fn serve_once[E effects](router Router[E], raw []u8) E -> []u8 {
     ro resp = route_once(router, raw)
     if resp.is_streaming() { drain_stream_to_bytes(resp) } else { serialize_response(resp) }
 }

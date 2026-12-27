@@ -131,7 +131,7 @@ export fn MetricsRegistry @render_prometheus() -> str {
 
 /// Register `GET /metrics` on `r`, rendering `reg` as Prometheus text.
 #stable(since: "0.1")
-export fn metrics_routes(mut r Router, reg MetricsRegistry) -> Result[Router, HttpError] {
+export fn metrics_routes[E effects](mut r Router[E], reg MetricsRegistry) -> Result[Router[E], HttpError] {
     r.get("/metrics", metrics_export_handler(reg))
 }
 
