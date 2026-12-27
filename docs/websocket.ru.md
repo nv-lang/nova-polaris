@@ -29,17 +29,17 @@ extractor `WebSocketUpgrade` живёт в корневом модуле `polari
 fn ws_echo_handler(req ServerRequest) -> ServerResponse {
     match WebSocketUpgrade.from_request(req) {
         Ok(up) => up.on_upgrade(fn(sock WebSocket) Net -> () {
-            mut ws = sock
+            consume socket = sock
             mut running = true
             while running {
-                match ws.recv() {
-                    Ok(Some(Message.Text(t))) => { ro _ = ws.send(Message.Text(t)) } // echo
+                match socket.recv() {
+                    Ok(Some(Message.Text(t))) => { ro _ = socket.send(Message.Text(t)) } // echo
                     Ok(Some(_))                => ()                                  // Ping already auto-Ponged
                     Ok(None)                   => { running = false }
                     Err(_)                     => { running = false }
                 }
             }
-            ro _ = ws.close(1000, "bye")
+            ro _ = socket.close(1000, "bye")
         })
         Err(e) => e.into_response()
     }
