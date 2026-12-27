@@ -446,7 +446,7 @@ type GovernedRead enum
     | EarlyResponse(ServerResponse)  // 413/408/400 — write then close
     | ConnectionDone                 // quiet close, nothing to write (idle timeout / peer gone)
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn read_one_request(mut s TcpStream, policy ServerPolicy, served_count int) Net Time -> GovernedRead {
     read_governed(s, policy, served_count, true, None)
 }

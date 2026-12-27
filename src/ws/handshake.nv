@@ -23,7 +23,7 @@ fn ws_guid() -> str => "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 /// note) — validates the key is well-formed base64 decoding to exactly 16
 /// bytes (RFC 6455 §4.1 п.7) before hashing, catching a malformed/absent
 /// key as `BadHandshake` rather than silently hashing garbage.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ws_accept_key(client_key str) -> Result[str, WsError] {
     if client_key.byte_len() == 0 {
         return Err(WsError.BadHandshake("empty Sec-WebSocket-Key"))
@@ -51,7 +51,7 @@ export fn ws_accept_key(client_key str) -> Result[str, WsError] {
 /// payload-carrying `Method` enum (`->tag` on a `nova_int`, live bug
 /// documented+worked-around already at `middleware/cors.nv` — same
 /// precedent applied here, not re-diagnosed).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn is_upgrade_request(req ServerRequest) -> bool {
     if req.method().str() != "GET" {
         return false

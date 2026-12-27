@@ -33,7 +33,7 @@ import polaris.ws.{is_upgrade_request, ws_accept_key, WebSocket}
 /// Extractor: confirms `req` is a valid WebSocket upgrade request and
 /// captures what the handshake needs (`Sec-WebSocket-Key` + any offered
 /// subprotocols). Value type (D117) — cheap, read-only after construction.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type WebSocketUpgrade value priv {
     key       str
     protocols []str
@@ -42,7 +42,7 @@ export type WebSocketUpgrade value priv {
 /// Client-offered `Sec-WebSocket-Protocol` list (RFC 6455 §11.3.4), in the
 /// order offered. Plan §5 V1 boundary: no negotiation logic — `@on_upgrade`
 /// just echoes the FIRST one, if any.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn WebSocketUpgrade @protocols() -> []str => @protocols
 
 #impl(FromRequest)
@@ -77,7 +77,7 @@ fn split_protocol_list(v str) -> []str {
 /// subprotocols still can (plan §5: "только эхо выбранного, без
 /// переговорной логики" — the CHOOSING is the caller's business, the
 /// ECHOING is this fn's).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn WebSocketUpgrade @accept_response(proto Option[str]) -> ServerResponse {
     ro accept = match ws_accept_key(@key) {
         Ok(a)  => a
@@ -103,7 +103,7 @@ export fn WebSocketUpgrade @accept_response(proto Option[str]) -> ServerResponse
 /// `WebSocket.new`) and calls `h` — `h` owns the `WebSocket` from then on and
 /// is responsible for `@close()`ing it (D133 must-consume), same contract as
 /// `ws/rt/socket_echo_smoke.nv`'s own hand-rolled echo loop.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn WebSocketUpgrade consume @on_upgrade(h fn(WebSocket) Net -> ()) -> ServerResponse {
     ro proto = if @protocols.len() > 0 { Some(@protocols[0]) } else { None }
     mut resp = @accept_response(proto)

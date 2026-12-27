@@ -41,6 +41,6 @@ import polaris.net.{ServerPolicy}
 ///
 /// `stop` (необязательный, по имени — D102): отмените его, и accept-loop
 /// завершится, а вызов ВЕРНЁТСЯ; без него цикл живёт вечно.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn serve(router Router, addr str, stop Option[CancelToken] = None) Net Time Detach -> Result[(), NetError] =>
     serve_addr(addr, router, ServerPolicy.new(), stop: stop)

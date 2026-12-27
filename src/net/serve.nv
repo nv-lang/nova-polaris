@@ -368,7 +368,7 @@ fn write_stream_chunks_keepalive[S std.io.Write](mut s S, resp ServerResponse) N
 // sides agreed to continue. `served_count` is the loop's own counter
 // (starts at 0, passed to `read_one_request` so `should_keep_alive` can
 // enforce `max_requests_per_conn`).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn serve_connection(consume stream TcpStream, handler fn([]u8) forbid Exclusive SameThread -> ServerResponse, policy ServerPolicy) Net Time -> Result[(), NetError] {
     mut served_count = 0
     mut keep_going = true
@@ -584,7 +584,7 @@ export fn serve_connection(consume stream TcpStream, handler fn([]u8) forbid Exc
 // a uv-cancelled block, which is exactly the shape that used to crash.
 // Both smokes PASS on this merged shape.
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn serve(consume listener TcpListener, handler fn([]u8) forbid Exclusive SameThread -> ServerResponse, policy ServerPolicy, stop Option[CancelToken] = None) Net Time Detach {
     accept_governed(listener, None, None, handler, policy, stop)
 }

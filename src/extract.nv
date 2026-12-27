@@ -84,7 +84,7 @@ import std.reflect.{TypeShape, Reflect}
 /// Extract a typed value from a request. ALWAYS synchronous — unlike Axum's
 /// `async fn from_request`, the body is already buffered
 /// (`ServerRequest.body_bytes()`), so there is no await point here (plan §1).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type FromRequest protocol {
     .from_request(req ServerRequest) -> Result[Self, HttpError]
 }
@@ -95,48 +95,48 @@ export type FromRequest protocol {
 /// `{name}` path-parameter(s), decoded into `T` (`#impl(Deserialize)`).
 /// `value` restored — [M-generic-value-self-protocol-wrapper-mono] CLOSED (ОКНО-3 2026-07-23)
 /// on `Json[T]` in response.nv (same root cause, same fix).
-#stable(since = "0.1")
+#stable(since: "0.1")
 // HOTFIX [M-crossmodule-samename-typecheck-bleed] (221.1 №28): временно PathParam —
 // имя Path коллидирует со std/fs Path во флагман-CU (кодоген генерит .data на чужой
 // структуре); ВЕРНУТЬ имя Path после фикса №28 (Axum-паритет имени).
 export type PathParam[T] value { priv data T }
 
 /// The decoded value (property accessor, D117 — not a bare field).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn PathParam[T] @data() -> T => @data
 
 /// `?a=1&b=2` query-string, decoded into `T` (`#impl(Deserialize)`).
 /// `value` restored — [M-generic-value-self-protocol-wrapper-mono] CLOSED (ОКНО-3 2026-07-23)
 /// on `Json[T]` in response.nv (same root cause, same fix).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type Query[T] value { priv data T }
 
 /// The decoded value (property accessor, D117 — not a bare field).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Query[T] @data() -> T => @data
 
 /// The raw request body, unparsed.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type Bytes value { priv data []u8 }
 
 /// The raw bytes (property accessor, D117 — not a bare field).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Bytes @data() -> []u8 => @data
 
 /// The request body as UTF-8 text.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type Text value { priv data str }
 
 /// The decoded text (property accessor, D117 — not a bare field).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Text @data() -> str => @data
 
 /// The request's headers.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type Headers value { priv data HeaderMap }
 
 /// The header map (property accessor, D117 — not a bare field).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Headers @data() -> HeaderMap => @data
 
 // `Req` (passthrough whole-request extractor-wrapper, Plan 222.8 §1.3) is
@@ -188,19 +188,19 @@ export fn Headers @data() -> HeaderMap => @data
 // the caller's own bare-typed handler fn) — bare TYPES at the parameter
 // level (this section's actual deliverable), not yet bare arity-sugared
 // REGISTRATION (still blocked on №140's open half).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type FromPath protocol {
     .from_path(req ServerRequest) -> Result[Self, HttpError]
 }
 
 /// Extract `Self` from the `?a=1&b=2` query string.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type FromQuery protocol {
     .from_query(req ServerRequest) -> Result[Self, HttpError]
 }
 
 /// Extract `Self` by decoding the request body as JSON.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type FromBody protocol {
     .from_body(req ServerRequest) -> Result[Self, HttpError]
 }
@@ -266,41 +266,41 @@ fn flat_deser_float(cur Option[str]) -> Result[f64, DeError] {
 // ── ParamsDeserializer — over `[](str, str)` (Router path-params) ─────────
 
 /// Flat `Deserializer` source over path-params (`ServerRequest.params()`).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type ParamsDeserializer value { priv pairs [](str, str), priv cur Option[str] }
 
 /// Start at the root (no scalar entered yet — call `@enter_field` first).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ParamsDeserializer.new(pairs [](str, str)) -> ParamsDeserializer => { pairs, cur: None }
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ParamsDeserializer mut @deser_bool()  -> Result[bool, DeError]  => flat_deser_bool(@cur)
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ParamsDeserializer mut @deser_int()   -> Result[int, DeError]   => flat_deser_int(@cur)
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ParamsDeserializer mut @deser_uint()  -> Result[u64, DeError]   => flat_deser_uint(@cur)
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ParamsDeserializer mut @deser_float() -> Result[f64, DeError]   => flat_deser_float(@cur)
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ParamsDeserializer mut @deser_str()   -> Result[str, DeError]  => flat_need_cur(@cur)
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ParamsDeserializer mut @deser_bytes() -> Result[[]u8, DeError] {
     ro s = flat_need_cur(@cur)?
     Ok(s.bytes())
 }
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ParamsDeserializer mut @is_null() -> Result[bool, DeError] => Ok(@cur.is_none())
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ParamsDeserializer mut @is_str()  -> Result[bool, DeError] => Ok(true)
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ParamsDeserializer mut @enter_field(key str) -> Result[ParamsDeserializer, DeError] {
     match flat_find(@pairs, key) {
         Some(v) => Ok({ @pairs, cur: Some(v) })
@@ -308,73 +308,73 @@ export fn ParamsDeserializer mut @enter_field(key str) -> Result[ParamsDeseriali
     }
 }
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ParamsDeserializer mut @enter_field_or_null(key str) -> Result[ParamsDeserializer, DeError] =>
     Ok({ @pairs, cur: flat_find(@pairs, key) })
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ParamsDeserializer mut @has_field(key str) -> Result[bool, DeError] =>
     Ok(match flat_find(@pairs, key) { Some(_) => true, None => false })
 
 // seq/map access — a flat cursor has no real nested structure; a present
 // scalar counts as a length-1 "sequence" (best-effort, not full repeated-key
 // support — documented simplification, not required by plan Ф.1-Ф.4).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ParamsDeserializer mut @seq_len() -> Result[int, DeError] =>
     Ok(match @cur { Some(_) => 1, None => 0 })
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ParamsDeserializer mut @enter_index(i int) -> Result[ParamsDeserializer, DeError] {
     if i == 0 && @cur.is_some() { Ok(@) } else { Err(DeError.new(Other("sequence index out of range"))) }
 }
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ParamsDeserializer mut @map_keys() -> Result[[]str, DeError] {
     mut out []str = []str.new()
     for (k, _) in @pairs { out.push(k) }
     Ok(out)
 }
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ParamsDeserializer mut @enter_key(key str) -> Result[ParamsDeserializer, DeError] => @enter_field(key)
 
 // ── QueryDeserializer — over a raw query string (percent-decode + '&'/'=' split,
 // reusing `parse_query` already defined in server.nv, SAME module) ────────
 
 /// Flat `Deserializer` source over `?a=1&b=2` (`ServerRequest.query()`).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type QueryDeserializer value { priv pairs [](str, str), priv cur Option[str] }
 
 /// Start at the root (no scalar entered yet — call `@enter_field` first).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn QueryDeserializer.new(query str) -> QueryDeserializer => { pairs: parse_query(query), cur: None }
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn QueryDeserializer mut @deser_bool()  -> Result[bool, DeError]  => flat_deser_bool(@cur)
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn QueryDeserializer mut @deser_int()   -> Result[int, DeError]   => flat_deser_int(@cur)
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn QueryDeserializer mut @deser_uint()  -> Result[u64, DeError]   => flat_deser_uint(@cur)
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn QueryDeserializer mut @deser_float() -> Result[f64, DeError]   => flat_deser_float(@cur)
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn QueryDeserializer mut @deser_str()   -> Result[str, DeError]  => flat_need_cur(@cur)
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn QueryDeserializer mut @deser_bytes() -> Result[[]u8, DeError] {
     ro s = flat_need_cur(@cur)?
     Ok(s.bytes())
 }
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn QueryDeserializer mut @is_null() -> Result[bool, DeError] => Ok(@cur.is_none())
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn QueryDeserializer mut @is_str()  -> Result[bool, DeError] => Ok(true)
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn QueryDeserializer mut @enter_field(key str) -> Result[QueryDeserializer, DeError] {
     match flat_find(@pairs, key) {
         Some(v) => Ok({ @pairs, cur: Some(v) })
@@ -382,29 +382,29 @@ export fn QueryDeserializer mut @enter_field(key str) -> Result[QueryDeserialize
     }
 }
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn QueryDeserializer mut @enter_field_or_null(key str) -> Result[QueryDeserializer, DeError] =>
     Ok({ @pairs, cur: flat_find(@pairs, key) })
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn QueryDeserializer mut @has_field(key str) -> Result[bool, DeError] =>
     Ok(match flat_find(@pairs, key) { Some(_) => true, None => false })
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn QueryDeserializer mut @seq_len() -> Result[int, DeError] =>
     Ok(match @cur { Some(_) => 1, None => 0 })
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn QueryDeserializer mut @enter_index(i int) -> Result[QueryDeserializer, DeError] {
     if i == 0 && @cur.is_some() { Ok(@) } else { Err(DeError.new(Other("sequence index out of range"))) }
 }
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn QueryDeserializer mut @map_keys() -> Result[[]str, DeError] {
     mut out []str = []str.new()
     for (k, _) in @pairs { out.push(k) }
     Ok(out)
 }
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn QueryDeserializer mut @enter_key(key str) -> Result[QueryDeserializer, DeError] => @enter_field(key)
 
 // ── FromRequest impls ──────────────────────────────────────────────────────
@@ -568,7 +568,7 @@ export fn Text.reflect() -> TypeShape => TypeShape.Opaque("Text")
 /// read back out. See the `[M-generic-fn-value-param-call-mono-collision]`
 /// note above for why this isn't built by a generic `typed(handler_fn)`
 /// wrapper.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type TypedRoute value {
     ro handler    Handler
     ro req_shape  Option[TypeShape]
@@ -585,7 +585,7 @@ export type TypedRoute value {
 /// always concrete by construction (a plain struct literal, see its own doc
 /// comment above) — no overload-name collision, no generic Router-method
 /// surface at all.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Router mut @get_typed(path str, t TypedRoute) -> Result[Router, HttpError] {
     @get(path, t.handler)?
     @shapes.push(RouteInfo{path, method: "GET", req_shape: t.req_shape, resp_shape: t.resp_shape})
@@ -593,7 +593,7 @@ export fn Router mut @get_typed(path str, t TypedRoute) -> Result[Router, HttpEr
 }
 
 /// Register a typed `POST` handler at `path` (see `@get_typed`).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Router mut @post_typed(path str, t TypedRoute) -> Result[Router, HttpError] {
     @post(path, t.handler)?
     @shapes.push(RouteInfo{path, method: "POST", req_shape: t.req_shape, resp_shape: t.resp_shape})
@@ -624,7 +624,7 @@ export fn Router mut @post_typed(path str, t TypedRoute) -> Result[Router, HttpE
 /// `T.from_request(req)`/`T.reflect()` are BY-TYPE protocol dispatches (the
 /// safe path this file's banner already documents), not stored generic fn
 /// values.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Router mut @post_typed_h[T FromRequest + Reflect](path str, h fn(T) forbid Exclusive SameThread -> ServerResponse) -> Result[Router, HttpError] {
     @post(path, fn(req ServerRequest) -> ServerResponse {
         match T.from_request(req) {
@@ -650,7 +650,7 @@ export fn Router mut @post_typed_h[T FromRequest + Reflect](path str, h fn(T) fo
 }
 
 /// Register a typed `PUT` handler at `path` (see `@get_typed`).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Router mut @put_typed(path str, t TypedRoute) -> Result[Router, HttpError] {
     @put(path, t.handler)?
     @shapes.push(RouteInfo{path, method: "PUT", req_shape: t.req_shape, resp_shape: t.resp_shape})
@@ -658,7 +658,7 @@ export fn Router mut @put_typed(path str, t TypedRoute) -> Result[Router, HttpEr
 }
 
 /// Register a typed `DELETE` handler at `path` (see `@get_typed`).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Router mut @delete_typed(path str, t TypedRoute) -> Result[Router, HttpError] {
     @delete(path, t.handler)?
     @shapes.push(RouteInfo{path, method: "DELETE", req_shape: t.req_shape, resp_shape: t.resp_shape})
@@ -666,7 +666,7 @@ export fn Router mut @delete_typed(path str, t TypedRoute) -> Result[Router, Htt
 }
 
 /// Register a typed `PATCH` handler at `path` (see `@get_typed`).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Router mut @patch_typed(path str, t TypedRoute) -> Result[Router, HttpError] {
     @patch(path, t.handler)?
     @shapes.push(RouteInfo{path, method: "PATCH", req_shape: t.req_shape, resp_shape: t.resp_shape})

@@ -42,7 +42,7 @@ import std.encoding.serde.{Serialize, SerError, json_encode}
 
 /// Everything an HTTP handler can return converges here — lets handlers write
 /// `-> Result[Json[User], HttpError]` instead of hand-assembling `ServerResponse`.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type IntoResponse protocol {
     consume @into_response() -> ServerResponse
 }
@@ -88,11 +88,11 @@ export type IntoResponse protocol {
 /// `value` — confirmed unaffected). Report to integrator for
 /// `docs/plans/backlog-followups.md` registration + plan 222.3/222.5
 /// §2-amendment (this worktree does not touch the nova repo).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type Json[T] value { priv data T }
 
 /// The wrapped value (property accessor, D117 — not a bare field).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Json[T] @data() -> T => @data
 
 /// Wrap a value as a `Json[T]` body. FREE FUNCTION, not `Json.new[T](...)` —
@@ -117,7 +117,7 @@ export fn Json[T] @data() -> T => @data
 /// Box.make(42)` → CC-FAIL `unknown type name 'Nova_Box____nova_int'`. Report
 /// to integrator for `docs/plans/backlog-followups.md` registration (this
 /// worktree does not touch the nova repo).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn json[T](v T) -> Json[T] => { data: v }
 
 /// One-call JSON response: encode `v` (`#impl(Serialize)`) with
@@ -127,7 +127,7 @@ export fn json[T](v T) -> Json[T] => { data: v }
 /// SERIALIZE side, not request input) collapses to a 500 with the detail in
 /// the body — there is no sane 4xx mapping for "the handler's own DTO failed
 /// to encode".
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerResponse.json[T Serialize](status StatusCode, v T) -> ServerResponse {
     match json_encode(v) {
         Ok(s)  => ServerResponse.bytes(status, "application/json", s.bytes())

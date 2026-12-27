@@ -375,7 +375,7 @@ fn build_path_item(path str, routes []RouteInfo, hoisted_in []HoistedSchema) -> 
 /// Render `routes` (`Router.introspect()`) as an OpenAPI 3.0 JSON document.
 /// Pure/no I/O — `openapi_handler` below is the in-process `/openapi.json`
 /// wiring (plan item 10, explicit registration — no magic in `serve_router`).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn openapi_json(routes []RouteInfo, title str, version str) -> str {
     ro paths = unique_paths(routes)
     mut hoisted []HoistedSchema = []HoistedSchema.new()
@@ -400,7 +400,7 @@ export fn openapi_json(routes []RouteInfo, title str, version str) -> str {
 /// цена"). Registration is EXPLICIT ("одна дверь", plan §6 q4):
 /// `r.get("/openapi.json", openapi_handler(r.introspect(), "My API",
 /// "1.0.0"))!!` — never automatic inside `serve_router`.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn openapi_handler(routes []RouteInfo, title str, version str) -> Handler {
     ro cached = openapi_json(routes, title, version)
     fn(_req ServerRequest) -> ServerResponse => ServerResponse.bytes(200, "application/json", cached.bytes())

@@ -33,7 +33,7 @@ import std.text
 /// CORS policy (fluent config; finish with `@middleware()`).
 /// `Cors.new()` = strict default: nothing allowed (tower-http `CorsLayer::new()`);
 /// `Cors.permissive()` = any origin/methods/headers, no credentials.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type Cors value priv {
     origins      []str
     any_origin   bool
@@ -47,7 +47,7 @@ export type Cors value priv {
 }
 
 /// Strict default: no origin allowed until configured.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Cors.new() -> Cors =>
     { origins: []str.new(), any_origin: false, methods: []str.new(), any_methods: false,
       headers: []str.new(), any_headers: false, expose: []str.new(), credentials: false,
@@ -55,7 +55,7 @@ export fn Cors.new() -> Cors =>
 
 /// Permissive: any origin, any methods, any headers, NO credentials
 /// (tower-http `CorsLayer::permissive()` shape).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Cors.permissive() -> Cors {
     mut c = Cors.new()
     c.allow_any_origin().allow_any_methods().allow_any_headers()
@@ -63,45 +63,45 @@ export fn Cors.permissive() -> Cors {
 }
 
 /// Allow one exact origin (scheme://host[:port]); repeat to build the list. Chainable (D409).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Cors mut @allow_origin(origin str) -> @ { @origins.push(origin) }
 
 /// Allow ANY origin (`Access-Control-Allow-Origin: *`). Incompatible with credentials.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Cors mut @allow_any_origin() -> @ { @any_origin = true }
 
 /// Allow one method on preflight (`GET`/`POST`/…); repeat for more.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Cors mut @allow_method(method str) -> @ { @methods.push(method) }
 
 /// Allow ANY method on preflight.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Cors mut @allow_any_methods() -> @ { @any_methods = true }
 
 /// Allow one request header on preflight; repeat for more.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Cors mut @allow_header(name str) -> @ { @headers.push(name) }
 
 /// Allow ANY request headers on preflight (mirrors `Access-Control-Request-Headers`).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Cors mut @allow_any_headers() -> @ { @any_headers = true }
 
 /// Expose one response header to the browser (`Access-Control-Expose-Headers`).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Cors mut @expose_header(name str) -> @ { @expose.push(name) }
 
 /// Allow credentialed requests (`Access-Control-Allow-Credentials: true`).
 /// Incompatible with `allow_any_origin` (spec-forbidden — `@middleware` panics).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Cors mut @credentials(on bool) -> @ { @credentials = on }
 
 /// Preflight cache lifetime (`Access-Control-Max-Age`), seconds.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Cors mut @max_age(secs int) -> @ { @max_age_secs = secs }
 
 /// Build the middleware. Panics on the spec-forbidden `*`+credentials combo
 /// (caller-authored config bug, D325).
-#stable(since = "0.1")
+#stable(since: "0.1")
 fn Cors @middleware() -> Middleware {
     if @any_origin && @credentials {
         panic("cors: Access-Control-Allow-Origin '*' cannot be combined with credentials (spec-forbidden)")
@@ -111,7 +111,7 @@ fn Cors @middleware() -> Middleware {
 }
 
 /// Convenience: `cors(Cors.permissive())` → ready `Middleware`.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn cors(cfg Cors) -> Middleware => cfg.middleware()
 
 // ── internals ───────────────────────────────────────────────────────────────

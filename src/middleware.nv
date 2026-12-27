@@ -89,7 +89,7 @@ module polaris
 /// `[M-nested-fn-newtype-bind-then-call-broken]` (окно №78) closed in nova
 /// main; see this file's own history for the record-wrapper rationale this
 /// superseded.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type Middleware[E forbid Exclusive] fn(Handler[E]) -> Handler[E]
 
 /// Wrap a closure as a `Middleware` (POWER form: the outer closure runs once
@@ -100,7 +100,7 @@ export type Middleware[E forbid Exclusive] fn(Handler[E]) -> Handler[E]
 /// `[E_READONLY_COERCE]` (D246 Ф.1б) — the source value itself is never
 /// mutated by any caller, so declaring the return `ro` here is legal and
 /// avoids the coercion without a superfluous `.clone()`.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Middleware.new(f fn(Handler) forbid Exclusive -> Handler) -> ro Middleware => f
 
 /// CANON form (222.4 §4а, owner decision 2026-07-23): build a middleware from
@@ -137,7 +137,7 @@ export fn Middleware.new(f fn(Handler) forbid Exclusive -> Handler) -> ro Middle
 /// fixed at the root in nova main, the bare shape is confirmed usable end-
 /// to-end by this worktree's gate (see README/CHANGELOG for the gate
 /// verdict) — no in-language workaround remains needed.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn middleware(f fn(ServerRequest, Handler) forbid Exclusive SameThread -> ServerResponse) -> Middleware {
     ro g = f
     Middleware.new(fn(next Handler) -> Handler => flat_handler(g, next))
@@ -158,7 +158,7 @@ fn flat_invoke(f fn(ServerRequest, Handler) -> ServerResponse, next Handler, req
     f(req, next)
 
 /// Apply this middleware to a concrete handler, producing the wrapped `Handler`.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Middleware @apply(next Handler) -> Handler => @(next)
 
 /// Compose two middlewares: `a.then(b)` — `a` wraps OUTSIDE, `b` INSIDE (`a`
@@ -175,7 +175,7 @@ export fn Middleware @apply(next Handler) -> Handler => @(next)
 // `.apply(...)` method-call syntax (same shape as `inner.apply(next)` below,
 // which codegens correctly) instead of calling a captured raw fn-value by
 // identifier.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Middleware @then(inner Middleware) -> Middleware {
     ro outer = @
     Middleware.new(fn(next Handler) -> Handler => outer.apply(inner.apply(next)))
@@ -252,5 +252,5 @@ fn default_405_handler(allow []str) -> Handler {
 /// funnel through `@insert_segs`, server_router.nv) — routes registered
 /// BEFORE this call do NOT get it (chi's own documented rule: middlewares
 /// must be added before the routes they should cover). Chainable (D409).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Router mut @use(mw Middleware) -> @ { @layers.push(mw) }

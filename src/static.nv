@@ -30,22 +30,22 @@ import std.io.{IoError, ErrorKind}
 
 /// Static-serving config (fluent). Defaults: index = "index.html", no
 /// Cache-Control header.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type Static value priv {
     index         str
     cache_control str
 }
 
 /// Default config.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Static.new() -> Static => { index: "index.html", cache_control: "" }
 
 /// Index file appended to "" / trailing-`/` paths (default `index.html`).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Static mut @index(name str) -> @ { @index = name }
 
 /// `Cache-Control` header value for 200/206 answers ("" = none).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Static mut @cache_control(v str) -> @ { @cache_control = v }
 
 /// Serve `path` (relative, POSIX `/`) from `fs` for `req` — the core
@@ -53,7 +53,7 @@ export fn Static mut @cache_control(v str) -> @ { @cache_control = v }
 /// (`fn(req ServerRequest) -> ServerResponse => serve_path(...)`, auto-lifts
 /// into `Handler`) or use `static_handler` below. Pure for `EmbeddedDir`;
 /// carries `Fs` (ambient default) when mono'd against `DirFs`.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn serve_path[F ReadFs](fs F, cfg Static, path str, req ServerRequest) -> ServerResponse {
     ro rel0 = if path.starts_with("/") { path[1..path.byte_len()] } else { path }
     ro rel = if rel0 == "" || rel0.ends_with("/") { "${rel0}${cfg.index}" } else { rel0 }
@@ -70,7 +70,7 @@ export fn serve_path[F ReadFs](fs F, cfg Static, path str, req ServerRequest) ->
 
 /// Ready `Handler`: serves the route's `{*param}` catch-all from `fs`
 /// (`r.get("/assets/{*path}", static_handler(fs, Static.new(), "path"))`).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn static_handler[F ReadFs](fs F, cfg Static, param str) -> Handler {
     // Param → local copies before capture ([M-16]-family, cors.nv precedent).
     // Closure-full + auto-lift into `Handler` in return position (D55).

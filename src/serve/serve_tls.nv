@@ -14,7 +14,7 @@ import polaris.net.{handle_connection_tls, ServerPolicy, serve_secure, serve_sec
 /// function's own plaintext counterpart 1:1). Single-shot `Connection:
 /// close`, one request per connection — for a full accept loop that also
 /// performs the handshake, use `serve_tls` instead.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn handle_connection_router_tls(consume stream TlsStream, router Router) Net -> Result[(), TlsError] =>
     handle_connection_tls(stream, router_callback(router))
 
@@ -40,7 +40,7 @@ export fn handle_connection_router_tls(consume stream TlsStream, router Router) 
 /// "no shutdown knob"), so this IS the shutdown path available right now:
 /// close/drop the listener elsewhere and this loop exits cleanly instead of
 /// retrying forever against a dead socket.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn serve_tls(addr str, tls_cfg ServerConfig, router Router) Net Time Detach Log -> Result[(), NetError] {
     ro sock = addr.to_socket_addr()?
     consume listener = TcpListener.bind(sock)?

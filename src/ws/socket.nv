@@ -27,7 +27,7 @@ import std.net.{TcpStream, NetError}
 
 /// A decoded application-level WS message (opcodes folded into 4 shapes —
 /// `Continuation` doesn't escape this layer, it is reassembly plumbing).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type Message enum
     | Text(str)
     | Binary([]u8)
@@ -38,7 +38,7 @@ const DEFAULT_MAX_MESSAGE_SIZE int = 16 * 1024 * 1024 // 16 MiB — конс. д
 
 /// A live WebSocket connection (server-side). MUST-CONSUME — `@close()` is
 /// the only way to discharge it (D133).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type WebSocket consume {
     priv consume stream TcpStream // D4: TcpStream is ITSELF `consume value` — field-level marker required
     priv max_message_size int
@@ -47,13 +47,13 @@ export type WebSocket consume {
 }
 
 /// Wrap an already-upgraded `TcpStream` (default 16 MiB message limit).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn WebSocket.new(consume stream TcpStream) -> WebSocket =>
     { stream, max_message_size: DEFAULT_MAX_MESSAGE_SIZE, buf: []u8.new(), closed: false }
 
 /// Wrap an already-upgraded `TcpStream` with an explicit message-size limit
 /// (DoS guard, plan §4 — "лимит размера сообщения обязателен").
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn WebSocket.with_limit(consume stream TcpStream, max_message_size int) -> WebSocket =>
     { stream, max_message_size, buf: []u8.new(), closed: false }
 
@@ -168,7 +168,7 @@ fn WebSocket mut @collect_message(first Frame) Net -> Result[[]u8, WsError] {
 /// close handshake has already been echoed — call `@close()` to release the
 /// socket). Ping/Pong are surfaced informationally (plan §4); Ping ALSO gets
 /// an automatic Pong reply before this returns.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn WebSocket mut @recv() Net -> Result[Option[Message], WsError] {
     if @closed { return Ok(None) }
     ro frame = @read_frame()?
@@ -200,7 +200,7 @@ export fn WebSocket mut @recv() Net -> Result[Option[Message], WsError] {
 
 /// Send one message. Always encodes UNMASKED (`mask: false`) — RFC 6455
 /// §5.1, a server frame must never be masked.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn WebSocket mut @send(m Message) Net -> Result[(), WsError] {
     ro frame = match m {
         Message.Text(s)   => Frame.new(true, OpCode.Text, s.bytes())
@@ -216,7 +216,7 @@ export fn WebSocket mut @send(m Message) Net -> Result[(), WsError] {
 
 /// Close handshake (RFC 6455 §7.1.2) + release the socket. MUST-CONSUME
 /// discharge (D133) — the only way to retire a `WebSocket` value.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn WebSocket consume @close(code u16, reason str) Net -> Result[(), WsError] {
     if !@closed {
         mut payload []u8 = []u8.new(cap: 2 + reason.byte_len())
@@ -254,7 +254,7 @@ export fn WebSocket consume @close(code u16, reason str) Net -> Result[(), WsErr
 // two) — `[M-consume-fn-value-call-arg-not-tracked]`, report to integrator
 // for `docs/plans/backlog-followups.md` registration (this worktree does not
 // touch the nova repo).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn WebSocket consume @cleanup(_outcome ScopeOutcome) Net -> () {
     @stream.close()
 }

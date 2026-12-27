@@ -60,14 +60,14 @@ import std.text
 // sidesteps relying on that untested tuple-monomorphization path.
 type MethodEntry value { ro method str, ro handler Handler }
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type MethodRouter value {
     mut routes   []MethodEntry
     mut fallback Option[Handler]
 }
 
 /// Empty method-set (no methods registered yet).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn MethodRouter.new() -> MethodRouter => { routes: []MethodEntry.new(), fallback: None }
 
 /// Independent copy (D246 canon (b) — see `middleware.nv`'s `wrap_method_
@@ -97,32 +97,32 @@ fn MethodRouter @clone() -> MethodRouter {
 fn MethodRouter mut @add(method str, h Handler) -> @ { @routes.push(MethodEntry{method, handler: h}) }
 
 /// Add a `GET` handler to this route's method set.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn MethodRouter mut @get(h Handler) -> @ { @add("GET", h) }
 
 /// Add a `POST` handler to this route's method set.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn MethodRouter mut @post(h Handler) -> @ { @add("POST", h) }
 
 /// Add a `PUT` handler to this route's method set.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn MethodRouter mut @put(h Handler) -> @ { @add("PUT", h) }
 
 /// Add a `DELETE` handler to this route's method set.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn MethodRouter mut @delete(h Handler) -> @ { @add("DELETE", h) }
 
 /// Add a `PATCH` handler to this route's method set.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn MethodRouter mut @patch(h Handler) -> @ { @add("PATCH", h) }
 
 /// Per-route 405 override (property write) — served instead of the generic
 /// `405 + Allow` wire response when the path matches but the method does not.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn MethodRouter mut @fallback(h Handler) -> @ { @fallback = Some(h) }
 
 /// Per-route 405 override (property read).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn MethodRouter @fallback() -> Option[Handler] => @fallback
 
 fn MethodRouter @find_handler(method str) -> Option[Handler] {
@@ -144,23 +144,23 @@ fn MethodRouter @allowed_methods() -> []str {
 }
 
 /// Start a method-chain with a `GET` handler (`get(h).post(h2)` composability).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn get(h Handler) -> MethodRouter { mut mr = MethodRouter.new(); mr.get(h); mr }
 
 /// Start a method-chain with a `POST` handler.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn post(h Handler) -> MethodRouter { mut mr = MethodRouter.new(); mr.post(h); mr }
 
 /// Start a method-chain with a `PUT` handler.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn put(h Handler) -> MethodRouter { mut mr = MethodRouter.new(); mr.put(h); mr }
 
 /// Start a method-chain with a `DELETE` handler.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn delete(h Handler) -> MethodRouter { mut mr = MethodRouter.new(); mr.delete(h); mr }
 
 /// Start a method-chain with a `PATCH` handler.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn patch(h Handler) -> MethodRouter { mut mr = MethodRouter.new(); mr.patch(h); mr }
 
 // ── RouteNode (arena element — index-based, no recursive owned pointers) ──────
@@ -270,7 +270,7 @@ type CollectedRoute value { ro segs []str, ro methods MethodRouter }
 /// (`extract.nv`'s `typed(...)` + `Router.@get_typed`/`@post_typed`/…) — a
 /// raw `Handler` registered via `@get`/`@post`/…/`@route` carries no shape
 /// info, honestly `None` ("schema unknown", not guessed — plan §1.3).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type RouteInfo value {
     ro path       str
     ro method     str
@@ -288,7 +288,7 @@ export type RouteInfo value {
 /// (`Result[Router, HttpError]`, `Ok(@)` — owner decision №84, chains
 /// `r.get(..)?.post(..)?`/`Router.new().get(..)!!.post(..)!!`) — a
 /// duplicate/conflicting route is a typed error, not a panic.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type Router value {
     mut nodes    []RouteNode
     mut fallback Option[Handler]
@@ -306,7 +306,7 @@ export type Router value {
 }
 
 /// Empty router (a bare root node, no routes, no fallback, no layers).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Router.new() -> Router {
     mut nodes []RouteNode = []RouteNode.new()
     nodes.push(RouteNode.new())
@@ -316,11 +316,11 @@ export fn Router.new() -> Router {
 /// Global 404 handler (property write) — served when NO path in the trie
 /// matches at all (distinct from `MethodRouter.@fallback`, the per-route 405
 /// override below).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Router mut @fallback(h Handler) -> @ { @fallback = Some(h) }
 
 /// Global 404 handler (property read).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Router @fallback() -> Option[Handler] => @fallback
 
 /// Register `mr` (a composed `MethodRouter`, e.g. `get(h).post(h2)`) at `path`.
@@ -332,7 +332,7 @@ export fn Router @fallback() -> Option[Handler] => @fallback
 /// Ok-нагрузка = `Router` (`Ok(@)`), НЕ `Ok(())` — включает fluent-цепочки
 /// (`r.route(..)?.route(..)?` в `Result`-fn, `Router.new().get(..)!!.post(..)!!`
 /// как rvalue-цепочка) поверх обычных statement-форм (владелец-решение, №84).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Router mut @route(path str, mr MethodRouter) -> Result[Router, HttpError] {
     @insert_segs(split_segments(path), path, mr)?
     Ok(@)
@@ -426,31 +426,31 @@ fn Router mut @insert_segs(segs []str, path str, mr MethodRouter) -> Result[(), 
 /// Register a single `GET` handler at `path` (sugar over `@route(path, get(h))`).
 /// Ok-нагрузка = `Router` (`@route` уже возвращает `Ok(@)`) — см. `@route`'s
 /// own banner, owner decision №84.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Router mut @get(path str, h Handler) -> Result[Router, HttpError] {
     mut mr = MethodRouter.new(); mr.get(h); @route(path, mr)
 }
 
 /// Register a single `POST` handler at `path`.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Router mut @post(path str, h Handler) -> Result[Router, HttpError] {
     mut mr = MethodRouter.new(); mr.post(h); @route(path, mr)
 }
 
 /// Register a single `PUT` handler at `path`.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Router mut @put(path str, h Handler) -> Result[Router, HttpError] {
     mut mr = MethodRouter.new(); mr.put(h); @route(path, mr)
 }
 
 /// Register a single `DELETE` handler at `path`.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Router mut @delete(path str, h Handler) -> Result[Router, HttpError] {
     mut mr = MethodRouter.new(); mr.delete(h); @route(path, mr)
 }
 
 /// Register a single `PATCH` handler at `path`.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Router mut @patch(path str, h Handler) -> Result[Router, HttpError] {
     mut mr = MethodRouter.new(); mr.patch(h); @route(path, mr)
 }
@@ -461,7 +461,7 @@ export fn Router mut @patch(path str, h Handler) -> Result[Router, HttpError] {
 /// non-empty) tree, so a prefix collision with an existing route in `self` is
 /// still a typed `Err`, not a panic. `sub.@fallback` is NOT threaded through
 /// (documented simplification, see file banner).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Router mut @nest(prefix str, sub Router) -> Result[Router, HttpError] {
     ro prefix_segs = split_segments(prefix)
     ro collected = sub.collect_from(0, []str.new())
@@ -518,7 +518,7 @@ fn route_path_str(segs []str) -> str {
 /// shapes (`@shapes` — `None` for any (path, method) the typed-registration
 /// wrapper never touched). Plan 222.8 Ф.2 (Ф.3's OpenAPI emitter,
 /// `openapi.nv`, is the primary consumer).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Router @introspect() -> []RouteInfo {
     ro collected = @collect_from(0, []str.new())
     mut out = []RouteInfo.new()
@@ -593,7 +593,7 @@ fn Router @match_from(idx int, segs []str, i int) -> Option[MatchResult] {
 /// generic `405 + Allow`) if the path matches but the method doesn't; otherwise
 /// the matched handler, with `{name}`/`{*name}` captures attached as raw
 /// `ServerRequest.@params` (typed extraction is 222.3, layered on top).
-#stable(since = "0.1")
+#stable(since: "0.1")
 // `req` param stays bare (`ro`, D176 default) — canon (a) (`mut` param) was
 // tried and REJECTED: it hits a live codegen gap calling a method with an
 // ordinary (non-receiver) `mut`-typed struct arg (see `ServerRequest.

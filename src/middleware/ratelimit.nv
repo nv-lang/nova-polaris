@@ -38,7 +38,7 @@ import std.runtime.sync.{Mutex}
 /// first `X-Forwarded-For` hop (trust caveat in the file banner). `Time`
 /// row: the shared bucket table is created here (ambient default in prod; a
 /// test builds under `th.fixed_ms`).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ratelimit(capacity int, per_sec f64, per_client bool = false) Time -> Middleware {
     // All requests share one table. Its mutex guards the entire bucket operation.
     mut table = BucketTable.new()

@@ -53,7 +53,7 @@ import polaris.{MultipartLimits}
 /// avoidance discipline as `ServerPolicy` itself (this file's own banner):
 /// a short, generic sum-type name is exactly the shape that has already
 /// collided once in this exact compile unit.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type HandlerPanicResponse enum
     | Close            // no response body — just close the connection
     | InternalError500 // a generic `500 Internal Server Error` response
@@ -63,7 +63,7 @@ export type HandlerPanicResponse enum
 /// runtime state — defaults (`ServerPolicy.new()`) are reasonable for a
 /// bounded demo/production server; every knob is independently tunable via
 /// its `mut @x(v) -> @` setter.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type ServerPolicy value {
     max_inflight          int
     reject_with_503       bool
@@ -120,7 +120,7 @@ export type ServerPolicy value {
 ///     `HandlerPanicResponse`'s own doc-comment above): not wired to any
 ///     actual catch-panic behavior yet, but a well-behaved-server default
 ///     once it is (an honest `500`, not a silent connection drop).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerPolicy.new() -> ServerPolicy => {
     max_inflight: 16,
     reject_with_503: true,
@@ -139,24 +139,24 @@ export fn ServerPolicy.new() -> ServerPolicy => {
 
 /// Max connections handled concurrently; over budget → admission reject
 /// (`reject_with_503`-gated) — see `serve()`, `serve.nv`.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerPolicy @max_inflight() -> int => @max_inflight
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerPolicy mut @max_inflight(n int) -> @ { @max_inflight = n }
 
 /// Whether an over-budget accept is answered with a real `503` (default) or
 /// just closed immediately with no bytes written.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerPolicy @reject_with_503() -> bool => @reject_with_503
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerPolicy mut @reject_with_503(on bool) -> @ { @reject_with_503 = on }
 
 /// Requests served on one persistent connection before this server forces
 /// `Connection: close` on the next response, regardless of the client's own
 /// `Connection` header.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerPolicy @max_requests_per_conn() -> int => @max_requests_per_conn
 
 /// Drain deadline used on shutdown. After leaving the accept loop `serve()`
@@ -166,59 +166,59 @@ export fn ServerPolicy @graceful_drain() -> Duration => @graceful_drain
 
 export fn ServerPolicy mut @graceful_drain(d Duration) -> @ { @graceful_drain = d }
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerPolicy mut @max_requests_per_conn(n int) -> @ { @max_requests_per_conn = n }
 
 /// Deadline for completing the header block, counted from the FIRST byte of
 /// a request (not from connection-accept/idle-wait — see `idle_deadline`
 /// for that phase). Slowloris mitigation (deliverable 3).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerPolicy @header_deadline() -> Duration => @header_deadline
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerPolicy mut @header_deadline(d Duration) -> @ { @header_deadline = d }
 
 /// Deadline for completing the request BODY (identity or chunked-decoded),
 /// counted from the moment body reading starts (fresh window, not shared
 /// with `header_deadline`).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerPolicy @read_deadline() -> Duration => @read_deadline
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerPolicy mut @read_deadline(d Duration) -> @ { @read_deadline = d }
 
 /// Deadline waiting for the FIRST byte of the next request on an already-
 /// open persistent connection (keep-alive idle timeout). Also doubles as
 /// the very-first-request timeout on a brand-new connection.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerPolicy @idle_deadline() -> Duration => @idle_deadline
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerPolicy mut @idle_deadline(d Duration) -> @ { @idle_deadline = d }
 
 /// Request body size cap (identity Content-Length OR chunked-decoded total)
 /// — exceeding it is a `413 Payload Too Large` (deliverable 4).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerPolicy @max_body_bytes() -> int => @max_body_bytes
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerPolicy mut @max_body_bytes(n int) -> @ { @max_body_bytes = n }
 
 /// What a handler panic should answer with — SCAFFOLDING (see
 /// `HandlerPanicResponse`'s own doc-comment): not wired to real catch-panic
 /// behavior yet, landing in a separate compiler window.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerPolicy @panic_response() -> HandlerPanicResponse => @panic_response
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerPolicy mut @panic_response(v HandlerPanicResponse) -> @ { @panic_response = v }
 
 /// Max number of `multipart/form-data` parts a request may carry — see
 /// `MultipartLimits.max_parts` (`server/multipart.nv`).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerPolicy @max_multipart_parts() -> int => @multipart_limits.max_parts()
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerPolicy mut @max_multipart_parts(n int) -> @ {
     mut lim = @multipart_limits
     ro _ = lim.max_parts(n)
@@ -227,10 +227,10 @@ export fn ServerPolicy mut @max_multipart_parts(n int) -> @ {
 
 /// Max bytes for any single multipart part's (decoded) body — see
 /// `MultipartLimits.max_part_size`.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerPolicy @max_multipart_part_size() -> int => @multipart_limits.max_part_size()
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerPolicy mut @max_multipart_part_size(n int) -> @ {
     mut lim = @multipart_limits
     ro _ = lim.max_part_size(n)
@@ -239,10 +239,10 @@ export fn ServerPolicy mut @max_multipart_part_size(n int) -> @ {
 
 /// Max cumulative bytes across all multipart part bodies — see
 /// `MultipartLimits.max_total`.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerPolicy @max_multipart_total_bytes() -> int => @multipart_limits.max_total()
 
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerPolicy mut @max_multipart_total_bytes(n int) -> @ {
     mut lim = @multipart_limits
     ro _ = lim.max_total(n)
@@ -252,7 +252,7 @@ export fn ServerPolicy mut @max_multipart_total_bytes(n int) -> @ {
 /// The whole `MultipartLimits` snapshot — read by `http.serve.serve_router`
 /// to thread through to `Multipart.from_request` (see `ServerRequest.
 /// multipart_limits`, `server.nv`, for the full channel).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerPolicy @multipart_limits() -> MultipartLimits => @multipart_limits
 
 /// TLS handshake budget after admission. Defaults to five seconds.

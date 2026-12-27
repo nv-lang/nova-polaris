@@ -97,7 +97,7 @@ fn err_401() -> HttpError => HttpError.new(Status(StatusCode.UNAUTHORIZED))
 /// A full `401 Unauthorized` response carrying `WWW-Authenticate: Bearer`
 /// (RFC 6750 §3 — the challenge an extractor-level `HttpError` cannot carry;
 /// used by `require_jwt`, available to hand-rolled guards).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn unauthorized_bearer() -> ServerResponse {
     mut r = ServerResponse.text(401, "401 unauthorized")
     r.header("WWW-Authenticate", "Bearer")
@@ -123,11 +123,11 @@ fn auth_scheme(req ServerRequest, want str) -> Result[str, HttpError] {
 /// The raw bearer token from `Authorization: Bearer <token>` (RFC 6750).
 /// Missing header / non-Bearer scheme → 401 (`Status(401)` kind; pair with
 /// `unauthorized_bearer()` when the WWW-Authenticate challenge is wanted).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type Bearer value { priv token str }
 
 /// The token string (property accessor, D117 — not a bare field).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn Bearer @token() -> str => @token
 
 #impl(FromRequest)
@@ -140,15 +140,15 @@ export fn Bearer.from_request(req ServerRequest) -> Result[Bearer, HttpError] {
 // ── BasicAuth (Ф.1, RFC 7617) ──────────────────────────────────────────────
 
 /// Basic authorization credentials (`Authorization: Basic base64(user:pass)`).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type BasicAuth value { priv user str, priv pass str }
 
 /// The user-id (property accessor, D117).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn BasicAuth @user() -> str => @user
 
 /// The password (property accessor, D117).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn BasicAuth @pass() -> str => @pass
 
 #impl(FromRequest)
@@ -174,20 +174,20 @@ export fn BasicAuth.from_request(req ServerRequest) -> Result[BasicAuth, HttpErr
 /// Verified, typed JWT claims. NOT `value` — follows the `Json[T]` precedent
 /// ([M-generic-value-self-protocol-wrapper-mono]/-static-ctor-mangle family,
 /// response.nv banner: generic wrappers stay non-`value`, free/method ctors).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type JwtClaims[T] { priv claims T }
 
 /// The decoded claims (property accessor, D117).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn JwtClaims[T] @claims() -> T => @claims
 
 /// JWT verification config: the HS256 secret (State-form carrier, plan §3 —
 /// forgetting the secret is a COMPILE error, not a 500).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type JwtAuth value { priv secret []u8 }
 
 /// Build a verifier around an HS256 secret.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn JwtAuth.new(secret []u8) -> JwtAuth => { secret }
 
 // JwtError → 401 (kind detail in the message; secret never echoed).
@@ -244,7 +244,7 @@ fn jwt_check_time(claims JsonValue, now_ms u64) -> Result[(), HttpError] {
 /// (exp/nbf/iat/iss/... — RFC 7519 §4.1) beyond what `T` declares, so a
 /// strict `T` rejects EVERY real token with `UnknownField` → 401
 /// (verified live in auth_test.nv's claims fixture).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn JwtAuth @claims_at[T Deserialize](req ServerRequest, now_ms u64) -> Result[JwtClaims[T], HttpError] {
     ro bearer = Bearer.from_request(req)?
     ro payload = match Jwt.decode_hs256(@secret, bearer.token()) {
@@ -301,7 +301,7 @@ fn jwt_verify_only(auth JwtAuth, req ServerRequest) Time -> Result[(), HttpError
 /// the clock comes from the `Time` effect now, no `now_fn` closure —
 /// production sees the real clock (`#default_handler`, D431), tests wrap
 /// with `with Time = th.fixed_ms(now_ms) { ... }`.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn require_jwt(auth JwtAuth) Time -> Middleware {
     ro a = auth
     middleware(fn(req ServerRequest, next Handler) Time -> ServerResponse => jwt_guard_apply(a, next, req))
@@ -312,11 +312,11 @@ export fn require_jwt(auth JwtAuth) Time -> Middleware {
 /// All cookies of a request (`Cookie:` header), parsed once. Missing header →
 /// empty jar (NOT an error — axum-extra `CookieJar` semantics); malformed
 /// header → the parse error (400-class).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type CookieJar value { priv cookies []Cookie }
 
 /// Value of the cookie named `name`, or `None`.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn CookieJar @get(name str) -> Option[str] {
     for c in @cookies {
         if c.name == name { return Some(c.value) }
@@ -325,11 +325,11 @@ export fn CookieJar @get(name str) -> Option[str] {
 }
 
 /// All cookies, in header order.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn CookieJar @all() -> []Cookie => @cookies
 
 /// Number of cookies in the jar.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn CookieJar @len() -> int => @cookies.len()
 
 #impl(FromRequest)
@@ -347,7 +347,7 @@ export fn CookieJar.from_request(req ServerRequest) -> Result[CookieJar, HttpErr
 /// response are legal and common). Values are handler-authored (`SetCookie`
 /// is validated by construction) — same `!!` rationale as `@header`
 /// (server.nv). Chainable (D409).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn ServerResponse mut @set_cookie(c SetCookie) -> @ {
     @headers.append("Set-Cookie", c.serialize()) ?? panic("set_cookie: invariant — literal header name is valid")
 }
@@ -355,18 +355,18 @@ export fn ServerResponse mut @set_cookie(c SetCookie) -> @ {
 // ── Sessions skeleton (Ф.3) ────────────────────────────────────────────────
 
 /// A session's key/value data (V1: flat str→str pairs).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type SessionData value { priv kv [](str, str) }
 
 /// Empty session data.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn SessionData.new() -> SessionData {
     mut kv [](str, str) = []
     SessionData{ kv }
 }
 
 /// Value for `key`, or `None`.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn SessionData @get(key str) -> Option[str] {
     for (k, v) in @kv {
         if k == key { return Some(v) }
@@ -375,7 +375,7 @@ export fn SessionData @get(key str) -> Option[str] {
 }
 
 /// Set `key` to `v` (replace-or-append). Chainable (D409).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn SessionData mut @set(key str, v str) -> @ {
     mut i = 0
     while i < @kv.len() {
@@ -390,7 +390,7 @@ export fn SessionData mut @set(key str, v str) -> @ {
 }
 
 /// Number of entries.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn SessionData @len() -> int => @kv.len()
 
 /// Session storage capability (Plan 222.20 Ф.3 Волна B, §Q2 design-note):
@@ -398,7 +398,7 @@ export fn SessionData @len() -> int => @kv.len()
 /// in-memory in tests, Правило 4, 04-effects.md:2857/2865). `now_ms` is GONE
 /// from every op — TTL bookkeeping is the HANDLER's own business now (see
 /// `memory_session_store` below), not the caller's.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type SessionStore effect {
     load(id str) -> Result[Option[SessionData], HttpError]
     save(id str, data SessionData) -> Result[(), HttpError]
@@ -427,7 +427,7 @@ fn none_session() -> Option[SessionData] => None
 /// factory itself carries NO `Time` row — production sees the real clock
 /// ambient default (D431), tests wrap the INSTALLING `with` in
 /// `with Time = th.fixed_ms(...) { ... }` / `th.mut_clock(...)`.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn memory_session_store(ttl_ms u64) -> Effect[SessionStore] {
     mut mu = Mutex.new()
     mut map = HashMap[str, SessionEntry].new()
@@ -468,7 +468,7 @@ export fn memory_session_store(ttl_ms u64) -> Effect[SessionStore] {
 
 /// Session cookie policy. SECURE DEFAULTS (plan §4): `http_only=true`,
 /// `secure=true`, `same_site=Lax`.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export type SessionConfig value priv {
     cookie_name str
     ttl_ms      u64
@@ -478,26 +478,26 @@ export type SessionConfig value priv {
 }
 
 /// Safe-default config: `nova_session` cookie, 1h TTL, HttpOnly+Secure+Lax.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn SessionConfig.new() -> SessionConfig =>
     { cookie_name: "nova_session", ttl_ms: 3_600_000, secure: true, http_only: true, same_site: SameSite.Lax }
 
 /// Copy with another cookie name (with_* = NEW value).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn SessionConfig @with_cookie_name(name str) -> SessionConfig =>
     { cookie_name: name, @ttl_ms, @secure, @http_only, @same_site }
 
 /// Copy with another TTL (milliseconds; with_* = NEW value).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn SessionConfig @with_ttl_ms(ttl u64) -> SessionConfig =>
     { @cookie_name, ttl_ms: ttl, @secure, @http_only, @same_site }
 
 /// Cookie name (property accessor, D117).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn SessionConfig @cookie_name() -> str => @cookie_name
 
 /// Session TTL in milliseconds (property accessor, D117).
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn SessionConfig @ttl_ms() -> u64 => @ttl_ms
 
 // Read the session id off the request's Cookie header (None on absent /
@@ -592,7 +592,7 @@ fn session_apply(cookie_name str, ttl_s int, sec bool, honly bool, ssite SameSit
 /// protocol and effect at once, so there is no transitional two-API period).
 /// `Random` row supplies session-id entropy (§Q4) — its cryptographic
 /// strength is the installed handler's responsibility.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn session(cfg SessionConfig) Random -> Middleware {
     // Unpack OUTSIDE the closure (see session_apply note).
     ro cookie_name = cfg.cookie_name

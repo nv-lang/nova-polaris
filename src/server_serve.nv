@@ -46,7 +46,7 @@ module polaris
 /// exactly what keeps it cycle-free; see the file banner above for what
 /// happens if a `http.servernet`-importing wrapper is added HERE instead of
 /// in `http.serve`.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn router_callback(router Router) -> fn([]u8) forbid Exclusive SameThread -> ServerResponse => |raw| route_once(router, raw)
 
 /// Same as `router_callback`, but closes over a `MultipartLimits` snapshot
@@ -55,7 +55,7 @@ export fn router_callback(router Router) -> fn([]u8) forbid Exclusive SameThread
 /// caller that has a `ServerPolicy` (and therefore `policy.multipart_limits()`)
 /// available to pass here; see `route_once_with_multipart_limits`'s own
 /// doc-comment (`server.nv`) for the full channel.
-#stable(since = "0.1")
+#stable(since: "0.1")
 export fn router_callback_with_limits(router Router, limits MultipartLimits) -> fn([]u8) forbid Exclusive SameThread -> ServerResponse {
     // Destructure `limits` into three PLAIN `int`s BEFORE building the
     // closure, and DO NOT capture the `MultipartLimits` record itself —
