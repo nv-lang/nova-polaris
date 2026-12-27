@@ -96,7 +96,8 @@ test "smoke: TLS loopback client -> handle_connection_tls -> decrypted HTTP resp
 }
 
 test "cancel a stalled HTTPS handshake: release the permit and close TCP" {
-    with Net = real_net() {
+    // Leave Time operations to the standard real clock and scheduler.
+    with Net = real_net(), Time = effect Time {} {
         ro (tx, rx) = Channel[u16].new(1)
         ro tok = CancelToken.new()
         supervised {
@@ -135,20 +136,28 @@ test "cancel a stalled HTTPS handshake: release the permit and close TCP" {
 // Keep the peer open until close returns. Parking the alert write in a real
 // read makes the deadline the only way out, independent of OS buffer sizes.
 test "HTTPS: bounded close_notify attempts one write and releases its slot" {
-    stalled_tls_write(0)
+    with Net = real_net() {
+        stalled_tls_write(0)
+    }
 }
 
 test "HTTPS: stalled response aborts once and releases its slot" {
-    stalled_tls_write(1)
+    with Net = real_net() {
+        stalled_tls_write(1)
+    }
 }
 
 test "HTTPS: stalled 100 Continue aborts before reading the body" {
-    stalled_tls_write(2)
+    with Net = real_net() {
+        stalled_tls_write(2)
+    }
 }
 
 test "HTTPS: stalled streaming chunk and terminator both abort" {
-    stalled_tls_write(3)
-    stalled_tls_write(4)
+    with Net = real_net() {
+        stalled_tls_write(3)
+        stalled_tls_write(4)
+    }
 }
 
 fn one_chunk(_raw []u8) -> ServerResponse {
@@ -157,8 +166,8 @@ fn one_chunk(_raw []u8) -> ServerResponse {
 }
 
 // Modes 0..4 stall the alert, fixed reply, interim reply, chunk and terminator.
-fn stalled_tls_write(mode int) Net Time {
-    with Net = real_net() {
+fn stalled_tls_write(mode int) Net {
+    with Time = effect Time {} {
         ro (tx, rx) = Channel[u16].new(1)
         ro (release, wait) = Channel[int].new(1)
         supervised {
@@ -254,7 +263,7 @@ fn stalled_tls_write(mode int) Net Time {
 // Delay ClientHello, then block the first server flight. Resetting the
 // budget between read and write would overshoot the original deadline.
 test "HTTPS: handshake reads and writes share one absolute deadline" {
-    with Net = real_net() {
+    with Net = real_net(), Time = effect Time {} {
         ro (tx, rx) = Channel[u16].new(1)
         supervised {
             spawn {
