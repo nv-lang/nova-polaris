@@ -74,7 +74,8 @@ fn make_handler(r Router) -> fn([]u8) -> ServerResponse =>
     fn(raw []u8) -> ServerResponse { route_once(r, raw) }
 
 test "servernet: WebSocketUpgrade.on_upgrade hijack is wired live through serve_connection (HTTP upgrade -> real WS echo)" {
-    with Net = real_net() {
+    // Leave Time operations to the standard real clock and scheduler.
+    with Net = real_net(), Time = effect Time {} {
         consume lst = match TcpListener.bind(SocketAddr.loopback(0)) {
             Ok(consume l) => l
             Err(_) => { assert(false); return }

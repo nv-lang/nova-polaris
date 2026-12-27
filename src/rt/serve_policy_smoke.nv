@@ -43,7 +43,8 @@ fn echo_routes() -> Router {
 //    client's own second `Connection: close` (deliverable 2) ─────────────
 
 test "serve_router(): keep-alive — two requests over one connection, honest close on client header" {
-    with Net = real_net() {
+    // Leave Time operations to the standard real clock and scheduler.
+    with Net = real_net(), Time = effect Time {} {
         ro (port_tx, port_rx) = Channel[u16].new(1)
         ro (r1_tx, r1_rx) = Channel[[]u8].new(1)
         ro (r2_tx, r2_rx) = Channel[[]u8].new(1)
@@ -96,7 +97,7 @@ test "serve_router(): keep-alive — two requests over one connection, honest cl
 // ── 2. body-size cap → 413 (deliverable 4) ─────────────────────────────────
 
 test "serve_router(): declared Content-Length over the configured cap -> 413" {
-    with Net = real_net() {
+    with Net = real_net(), Time = effect Time {} {
         ro (port_tx, port_rx) = Channel[u16].new(1)
         ro (got_tx, got_rx) = Channel[[]u8].new(1)
         with Fail[TimeoutError] = |_e| interrupt () {
@@ -139,7 +140,7 @@ test "serve_router(): declared Content-Length over the configured cap -> 413" {
 // ── 3. chunked-request decode (deliverable 5) ─────────────────────────────
 
 test "serve_router(): chunked request body decodes and reaches the handler" {
-    with Net = real_net() {
+    with Net = real_net(), Time = effect Time {} {
         ro (port_tx, port_rx) = Channel[u16].new(1)
         ro (got_tx, got_rx) = Channel[[]u8].new(1)
         with Fail[TimeoutError] = |_e| interrupt () {
@@ -191,7 +192,7 @@ test "serve_router(): chunked request body decodes and reaches the handler" {
 // ── 5. admission control → 503 (deliverable 1) ────────────────────────────
 
 test "serve_router(): over max_inflight -> 503, first connection still served" {
-    with Net = real_net() {
+    with Net = real_net(), Time = effect Time {} {
         // Capacity 2 + sent TWICE below: BOTH client fibers (A and B) each
         // do their own `port_rx.recv()` — a capacity-1 channel would starve
         // the second receiver forever (each value is delivered to exactly
@@ -266,7 +267,7 @@ test "serve_router(): over max_inflight -> 503, first connection still served" {
 // Fail[TimeoutError] = |_e| {}` around the whole scope.
 
 test "serve_router(): first admission reject logs immediately via Log" {
-    with Net = real_net() {
+    with Net = real_net(), Time = effect Time {} {
         ro (port_tx, port_rx) = Channel[u16].new(2)
         // `SharedLines`: the Log handler's ops run on the detached
         // connection fibers, so the sink they close over is a `#share` type

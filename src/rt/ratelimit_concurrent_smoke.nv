@@ -34,7 +34,8 @@ fn limited_routes() Time -> Router {
 }
 
 test "ratelimit(): CONCURRENCY connections at once against ONE shared bucket table — exact admission before refill" {
-    with Net = real_net() {
+    // Leave Time operations to the standard real clock and scheduler.
+    with Net = real_net(), Time = effect Time {} {
         // `port_tx` gets ONE send per client (not one shared value) — each
         // client spawn does its OWN `port_rx.recv()`, and a `Channel` value
         // is delivered to exactly ONE receiver (`serve_policy_smoke.nv`'s
