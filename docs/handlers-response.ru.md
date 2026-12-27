@@ -32,7 +32,7 @@
 ## `Handler`
 
 ```nova
-export type Handler fn(ServerRequest) -> ServerResponse
+export type Handler[E forbid Exclusive SameThread MainThread] fn(ServerRequest) E -> ServerResponse
 ```
 
 `Handler` — newtype над fn-типом, **не** алиас (D52/D55): голая функция или

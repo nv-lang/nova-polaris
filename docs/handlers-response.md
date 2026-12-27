@@ -32,7 +32,7 @@ Source: [`src/server.nv`](../src/server.nv) (`ServerRequest`/`ServerResponse`/`H
 ## `Handler`
 
 ```nova
-export type Handler fn(ServerRequest) -> ServerResponse
+export type Handler[E forbid Exclusive SameThread MainThread] fn(ServerRequest) E -> ServerResponse
 ```
 
 `Handler` is a newtype over the fn type, **not** an alias (D52/D55): a bare
