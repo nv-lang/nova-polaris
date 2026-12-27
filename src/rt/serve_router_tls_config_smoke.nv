@@ -48,7 +48,7 @@ fn PairSource @get() -> ServerConfig {
 fn current_pair(view PairSource) -> fn() forbid Exclusive SameThread -> ServerConfig => || view.get()
 
 fn routes(hits AtomicIntCell) -> Router {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.post("/echo", fn(req ServerRequest) -> ServerResponse {
         hits.fetch_add(1)
         ServerResponse.text(200, req.body_bytes().to_str() ?? "")

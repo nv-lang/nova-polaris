@@ -31,7 +31,7 @@ fn hdr(resp ServerResponse, name str) -> str {
 }
 
 fn routed(c Cors) -> Router {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.use(cors(c))
     r.get("/x", fn(_req ServerRequest) -> ServerResponse => ServerResponse.text(200, "ok"))!!
     r

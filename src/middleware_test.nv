@@ -58,7 +58,7 @@ fn base_ok() -> Handler =>
 // ── single layer: sanity ────────────────────────────────────────────────────
 
 test "middleware: a single layer wraps the handler" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.use(mark("A"))
     r.get("/x", base_ok())!!
     ro wire = serve_once(r, get_req("/x"))
@@ -69,7 +69,7 @@ test "middleware: a single layer wraps the handler" {
 // ── order: first `.use()` call = outermost, runs first (real-chi) ────────
 
 test "middleware: first .use() call is outermost — r.use(a); r.use(b) -> a,b" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.use(mark("A"))
     r.use(mark("B"))
     r.get("/x", base_ok())!!
@@ -78,7 +78,7 @@ test "middleware: first .use() call is outermost — r.use(a); r.use(b) -> a,b" 
 }
 
 test "middleware: three layers compose in registration order" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.use(mark("A"))
     r.use(mark("B"))
     r.use(mark("C"))
@@ -90,7 +90,7 @@ test "middleware: three layers compose in registration order" {
 // ── chain-style registration (`Router.@use` returns `-> @`, D409) ────────
 
 test "middleware: Router.layer chains fluently (.use(a).use(b))" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.use(mark("A")).use(mark("B"))
     r.get("/x", base_ok())!!
     ro wire = serve_once(r, get_req("/x"))
@@ -100,7 +100,7 @@ test "middleware: Router.layer chains fluently (.use(a).use(b))" {
 // ── chi rule: layer only covers routes registered AFTER the call ───────────
 
 test "middleware: routes registered BEFORE .use() are NOT wrapped" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/before", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(200, "before"))!!
     r.use(mark("A"))
     r.get("/after", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(200, "after"))!!
@@ -113,10 +113,10 @@ test "middleware: routes registered BEFORE .use() are NOT wrapped" {
 // ── nest: parent's layers land OUTSIDE the sub-router's own (plan §3) ──────
 
 test "middleware: nest — parent layers wrap outside the sub-router's own layers" {
-    mut sub = Router.new()
+    mut sub = Router[()].new()
     sub.use(mark("SUB"))
     sub.get("/settings", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(200, "settings"))!!
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.use(mark("PARENT"))
     r.nest("/api", sub)!!
     ro wire = serve_once(r, get_req("/api/settings"))
@@ -130,12 +130,12 @@ test "middleware: nest — parent layers wrap outside the sub-router's own layer
 // `middleware.nv` banner) ────────────────────────────────────────────────────
 
 test "middleware: nesting the same sub-router into two parents stays independent" {
-    mut sub = Router.new()
+    mut sub = Router[()].new()
     sub.get("/x", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(200, "x"))!!
-    mut r1 = Router.new()
+    mut r1 = Router[()].new()
     r1.use(mark("R1"))
     r1.nest("/a", sub)!!
-    mut r2 = Router.new()
+    mut r2 = Router[()].new()
     r2.use(mark("R2"))
     r2.nest("/b", sub)!!
     ro w1 = serve_once(r1, get_req("/a/x"))
@@ -152,7 +152,7 @@ test "middleware: nesting the same sub-router into two parents stays independent
 // `@route`/`@insert_segs`; `Router.@fallback` never reaches that function.)
 
 test "middleware: MethodRouter's per-route 405 fallback IS wrapped by layers" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.use(mark("A"))
     mut mr = get(base_ok())
     mr.fallback(fn(req ServerRequest) -> ServerResponse => ServerResponse.text(405, "custom method not allowed"))
@@ -168,7 +168,7 @@ test "middleware: MethodRouter's per-route 405 fallback IS wrapped by layers" {
 // depends on it. Wire shape (405 + Allow) stays identical to the dispatch path.
 
 test "middleware: default 405 (no custom fallback) IS wrapped when layers exist" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.use(mark("A"))
     r.get("/only-get", base_ok())!!
     ro wire = serve_once(r, post_req("/only-get"))
@@ -178,7 +178,7 @@ test "middleware: default 405 (no custom fallback) IS wrapped when layers exist"
 }
 
 test "middleware: Router's global 404 fallback is NOT wrapped by layers" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.use(mark("A"))
     r.fallback(fn(req ServerRequest) -> ServerResponse => ServerResponse.text(404, "custom not found"))
     ro wire = serve_once(r, get_req("/missing"))
@@ -189,7 +189,7 @@ test "middleware: Router's global 404 fallback is NOT wrapped by layers" {
 // ── `@then`: direct composition, equivalent to two sequential `.use()` calls ─
 
 test "middleware: @then composes a external / b internal, same order as two .use() calls" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.use(mark("A").then(mark("B")))
     r.get("/x", base_ok())!!
     ro wire = serve_once(r, get_req("/x"))

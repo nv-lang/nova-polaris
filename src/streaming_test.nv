@@ -13,7 +13,7 @@
 module polaris
 
 fn streaming_routes() -> Router {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/events", fn(req ServerRequest) -> ServerResponse {
         ro chunks [][]u8 = ["a".bytes(), "bcd".bytes()]
         ServerResponse.stream(200, HeaderMap.new(), StreamBody.from_chunks(chunks))
@@ -79,7 +79,7 @@ test "server: SSE response — text/event-stream headers + event/data framing" {
 // ── edge: zero chunks still writes a well-formed head + terminator ────────────
 
 test "server: empty stream (zero chunks) still writes head + terminator" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/empty", fn(req ServerRequest) -> ServerResponse {
         ro chunks [][]u8 = []
         ServerResponse.stream(200, HeaderMap.new(), StreamBody.from_chunks(chunks))
@@ -118,7 +118,7 @@ test "server: streaming response driven by a ChanReader producer" {
     tx.send(0)
     tx.send(1)
     tx.close()
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/chan", fn(req ServerRequest) -> ServerResponse {
         ro events = chan_events()
         ro producer = stream_body(|| {

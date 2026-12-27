@@ -19,7 +19,7 @@ fn fixture() -> EmbeddedDir =>
     ])
 
 fn routed() -> Router {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/files/{*path}", static_handler(fixture(), Static.new(), "path"))!!
     r
 }
@@ -168,7 +168,7 @@ test "static: cache_control config lands on 200" {
 // 172.14` by-ref pre-pass gap). Two routes (not one) exercises the ORIGINAL
 // live repro shape exactly.
 fn double_routed() -> Router {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/x/{*path}", static_handler(fixture(), Static.new(), "path"))!!
     r.get("/y/{*path}", static_handler(fixture(), Static.new(), "path"))!!
     r
@@ -185,7 +185,7 @@ test "static: TWO chained static_handler() registrations both serve correctly (â
 
 // Use the original parsed GET in the handler that serves the fixture.
 fn with_stub_request(handler Handler) -> ServerResponse {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/probe", handler)!!
     route_once(r, "GET /probe HTTP/1.1\r\nHost: x\r\n\r\n".bytes())
 }
