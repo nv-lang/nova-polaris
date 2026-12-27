@@ -5,7 +5,7 @@
 
 module main
 
-import polaris.{RouteTable, Router, ServerRequest, ServerResponse, StaticHttp, get, routes}
+import polaris.{RouteTable, Router, ServerRequest, ServerResponse, Http, get, routes}
 import polaris.net.{ServerPolicy}
 import polaris.serve.{serve_router}
 import polaris.{StatusCode}
@@ -26,7 +26,7 @@ fn files_handler(req ServerRequest) -> ServerResponse {
 
 // `nest`-ed under /api below — same handler, reachable at both /widgets/{id}
 // (this router alone) and /api/widgets/{id} (once nested).
-#static_http(path: "/widgets/{id}")
+#http(path: "/widgets/{id}")
 fn widget_handler(req ServerRequest) -> ServerResponse {
     ro id = req.param("id") ?? "?"
     ServerResponse.text(StatusCode.OK, "widget ${id}")

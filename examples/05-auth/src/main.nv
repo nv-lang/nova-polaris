@@ -21,7 +21,7 @@ fn jwt_secret() -> ro []u8 => "example-secret-do-not-use-in-prod".bytes()
 
 // DEMO CHOICE, not a workaround: `JwtAuth.claims_at` takes an explicit clock
 // (`now_ms u64`, no effect row — Handler stays effect-free, see docs/auth.md).
-// `require_jwt` itself now declares the `Time` effect (222.20 волна B) — a
+// `require_jwt` returns middleware that uses `Time` during verification (222.20 волна B) — a
 // real service just calls it under the ambient system clock; this demo
 // fixes `claims_at`'s own clock far in the future so an unexpired demo
 // token never needs re-minting, independent of `require_jwt`'s Time use.

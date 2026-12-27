@@ -56,13 +56,13 @@ fn-типом, не алиас): `r.get(path, fn(req ServerRequest) -> ServerRes
 
 ## Статические таблицы маршрутов
 
-Импортируйте `StaticHttp` и `routes`, чтобы собрать таблицу из именованных
+Импортируйте `Http` и `routes`, чтобы собрать таблицу из именованных
 обработчиков. Метод по умолчанию — `Method.Get`.
 
 ```nova
-import polaris.{RouteTable, ServerRequest, ServerResponse, StaticHttp, routes}
+import polaris.{RouteTable, ServerRequest, ServerResponse, Http, routes}
 
-#static_http(path: "/health")
+#http(path: "/health")
 fn health(req ServerRequest) -> ServerResponse =>
     ServerResponse.text(200, "ok")
 

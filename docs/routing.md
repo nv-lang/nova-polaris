@@ -56,13 +56,13 @@ needs no wrapper call. A `Handler` value itself is called directly
 
 ## Static route tables
 
-Import `StaticHttp` and `routes` to build a table from named handlers.
+Import `Http` and `routes` to build a table from named handlers.
 The method defaults to `Method.Get`.
 
 ```nova
-import polaris.{RouteTable, ServerRequest, ServerResponse, StaticHttp, routes}
+import polaris.{RouteTable, ServerRequest, ServerResponse, Http, routes}
 
-#static_http(path: "/health")
+#http(path: "/health")
 fn health(req ServerRequest) -> ServerResponse =>
     ServerResponse.text(200, "ok")
 
