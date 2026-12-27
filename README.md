@@ -14,7 +14,7 @@ import polaris.serve.{serve}
 import polaris.{StatusCode}
 
 fn main() Net Time Detach -> () {
-    mut app = Router.new()
+    mut app = Router[()].new()
     app.get("/hello/{name}", fn(req ServerRequest) -> ServerResponse {
         ro name = req.param("name") ?? "world"
         ServerResponse.text(StatusCode.OK, "hello, ${name}")

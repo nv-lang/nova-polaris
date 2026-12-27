@@ -62,7 +62,7 @@ fn tag_layer(tag str) -> Middleware {
 
 ```nova
 test "middleware: canon middleware(fn(req, next)) form; first .use() call is outermost" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.use(tag_layer("A"))
     r.use(tag_layer("B"))
     r.get("/x", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "base"))!!
@@ -89,7 +89,7 @@ Express для `app.use(a); app.use(b)`. Слои накапливаются н�
 
 ```nova
 test "middleware: @then composes two middlewares into one (same order as two .use() calls)" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.use(tag_layer("A").then(tag_layer("B")))
     r.get("/x", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "base"))!!
     ro wire = serve_once(r, get_req("/x"))

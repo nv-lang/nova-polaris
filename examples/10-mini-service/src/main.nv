@@ -123,7 +123,7 @@ fn MiniStore mut @add_article(a Article) {
 fn build_router() Time -> Router {
     mut store = MiniStore.new()
 
-    Router.new()
+    Router[()].new()
         .use(logger(AccessLog.new()))
         .get("/health", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "ok"))!!
         .get("/", fn(req ServerRequest) -> ServerResponse =>

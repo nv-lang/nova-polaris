@@ -1,6 +1,6 @@
 # 12 — https
 
-TLS termination in front of a `Router`: same `Router.new()` + one `.get()`
+TLS termination in front of a `Router`: same `Router[()].new()` + one `.get()`
 shape as [`01-hello`](../01-hello/), with `polaris.serve.serve_tls` in place
 of `serve_router` — a self-signed `localhost` cert, one hello route, served
 over HTTPS.

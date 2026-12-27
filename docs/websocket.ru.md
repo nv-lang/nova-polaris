@@ -73,7 +73,7 @@ socket-дескриптора с leak-by-default).
 
 ```nova
 test "websocket: a non-upgrade request is rejected before any socket work" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/ws", ws_echo_handler)!!
     ro wire = serve_once(r, get_req("/ws"))
     assert(status_line(wire) != "HTTP/1.1 101 Switching Protocols")

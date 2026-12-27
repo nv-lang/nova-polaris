@@ -48,7 +48,7 @@ fn ws_echo_handler(req ServerRequest) -> ServerResponse {
 }
 
 fn build_router() -> Router =>
-    Router.new()
+    Router[()].new()
         .get("/ws", ws_echo_handler)!!
         .get("/health", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "ok"))!!
 

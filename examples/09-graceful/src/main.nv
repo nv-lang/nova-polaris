@@ -86,7 +86,7 @@ fn policy_report() -> str {
 fn build_router() -> Router {
     mut log = SharedLog.new()
 
-    Router.new()
+    Router[()].new()
         .get("/health", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "ok"))!!
         .get("/policy", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, policy_report()))!!
         // BackgroundTasks: the response goes out FIRST ("queued"), the queued

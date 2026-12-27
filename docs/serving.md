@@ -226,7 +226,7 @@ fn start(consume listener TcpListener, current fn() forbid Exclusive -> ServerCo
 
 ```nova
 test "serving: SSE — text/event-stream headers + event/data framing" {
-    mut r = Router.new()
+    mut r = Router[()].new()
     r.get("/events", fn(req ServerRequest) -> ServerResponse {
         ro chunks [][]u8 = [sse_event("tick", "1"), sse_event("done", "bye")]
         ServerResponse.sse(StreamBody.from_chunks(chunks))

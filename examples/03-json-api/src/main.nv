@@ -216,7 +216,7 @@ fn build_router() -> Router {
     // this set (02-routing included) registers single-method routes the
     // plain way; this file needs the chained form throughout because every
     // one of its paths carries 2-3 methods over the same captured state.
-    mut app = Router.new()
+    mut app = Router[()].new()
         .route("/todos",
             get(fn(req ServerRequest) -> ServerResponse => ServerResponse.json(StatusCode.OK, store.list()))
             .post(fn(req ServerRequest) -> ServerResponse {
