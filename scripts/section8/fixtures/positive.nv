@@ -1,0 +1,73 @@
+module section8.app.main
+
+import polaris.{Method, HttpError, RouteTable, routes, Http, ServerRequest, ServerResponse, serve_once, Router, Handler, Middleware}
+
+fn add_marker[E effects](next Handler[E]) -> Handler[E] {
+    ro following = next
+    fn(req ServerRequest) E -> ServerResponse {
+        mut reply ServerResponse = following(req)
+        reply.header("x-pack", "checked")
+        reply
+    }
+}
+
+type SpDb effect { fn load() -> str }
+type SpClock effect { fn tick() -> str }
+
+#http(path: "/health")
+fn sp_health(req ServerRequest) -> ServerResponse =>
+    ServerResponse.text(200, "static health")
+
+#http(path: "/db")
+fn sp_db(req ServerRequest) SpDb -> ServerResponse =>
+    ServerResponse.text(200, "${req.path()}=${SpDb.load()}")
+
+#http(path: "/db", method: Method.Post)
+fn sp_report(req ServerRequest) SpDb SpClock -> ServerResponse =>
+    ServerResponse.text(200, "${SpDb.load()} at ${SpClock.tick()}")
+
+fn check_table[E effects](table RouteTable[E]) E {
+    ro health = unsafe { serve_once(table, "GET /health HTTP/1.1\r\nHost: x\r\n\r\n".bytes()).to_str_unchecked() }
+    ro database = unsafe { serve_once(table, "GET /db HTTP/1.1\r\nHost: x\r\n\r\n".bytes()).to_str_unchecked() }
+    ro report = unsafe { serve_once(table, "POST /db HTTP/1.1\r\nHost: x\r\n\r\n".bytes()).to_str_unchecked() }
+    assert(health.starts_with("HTTP/1.1 200"))
+    assert(database.starts_with("HTTP/1.1 200"))
+    assert(report.starts_with("HTTP/1.1 200"))
+    assert(health.contains("static health"))
+    assert(database.contains("/db=db"))
+    assert(report.contains("db at clock"))
+}
+
+fn main() Io {
+    ro first RouteTable[SpDb SpClock] = routes(sp_health, sp_db, sp_report)
+    ro second = routes(sp_health, sp_report, sp_db)
+    with SpDb = effect SpDb { load() -> str => "db" }, SpClock = effect SpClock { tick() -> str => "clock" } {
+        check_table(first)
+        check_table(second)
+        check_table(routes(sp_db, sp_health, sp_report))
+        check_table(routes(sp_db, sp_report, sp_health))
+        check_table(routes(sp_report, sp_health, sp_db))
+        check_table(routes(sp_report, sp_db, sp_health))
+        mut nested = Router[SpDb SpClock].new()
+        ro marker Middleware[SpDb SpClock] = fn(next Handler[SpDb SpClock]) -> Handler[SpDb SpClock] => add_marker[SpDb SpClock](next)
+        nested.use(marker)
+        nested.nest("/api", first)!!
+        nested.fallback(fn(req ServerRequest) -> ServerResponse => ServerResponse.text(404, "outer fallback"))
+
+        ro conflicting RouteTable[SpDb SpClock] = routes(sp_report, sp_db)
+        ro collision Result[Router[SpDb SpClock], HttpError] = nested.nest("/api", conflicting)
+        assert(match collision { Err(_) => true, Ok(_) => false })
+
+        ro route = unsafe { serve_once(nested, "GET /api/db HTTP/1.1\r\nHost: x\r\n\r\n".bytes()).to_str_unchecked() }
+        ro fallback = unsafe { serve_once(nested, "GET /missing HTTP/1.1\r\nHost: x\r\n\r\n".bytes()).to_str_unchecked() }
+        assert(route.starts_with("HTTP/1.1 200"))
+        assert(route.contains("/api/db=db"))
+        assert(route.contains("x-pack: checked"))
+        assert(fallback.starts_with("HTTP/1.1 404"))
+        assert(fallback.contains("outer fallback"))
+    }
+    ro empty = routes()
+    ro empty_miss = unsafe { serve_once(empty, "GET /db HTTP/1.1\r\nHost: x\r\n\r\n".bytes()).to_str_unchecked() }
+    assert(empty_miss.contains("HTTP/1.1 404"))
+    println("six permutations, middleware, nest, fallback, cross-packet conflict and empty routes")
+}

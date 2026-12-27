@@ -1,0 +1,19 @@
+module section8.app.main
+
+import polaris.{RouteTable, routes, serve_once}
+import section8.app.users.{handler as get_users}
+import section8.app.admins as admin_api
+
+fn check_table(table RouteTable[()]) {
+    ro users = unsafe { serve_once(table, "GET /users HTTP/1.1\r\nHost: x\r\n\r\n".bytes()).to_str_unchecked() }
+    ro admins = unsafe { serve_once(table, "GET /admins HTTP/1.1\r\nHost: x\r\n\r\n".bytes()).to_str_unchecked() }
+    assert(users.contains("users-42"))
+    assert(admins.contains("admins-61"))
+}
+
+fn main() Io {
+    check_table(routes(get_users, admin_api.handler))
+    check_table(routes(admin_api.handler, get_users))
+    check_table(routes(get_users, admin_api.handler))
+    println("imported handlers reached their own routes in all three calls")
+}

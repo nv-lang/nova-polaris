@@ -1,0 +1,13 @@
+module section8.app.main
+
+import polaris.{Method, routes, Http, ServerRequest, ServerResponse}
+
+#http(path: "/health")
+fn sp_health(req ServerRequest) -> ServerResponse =>
+    ServerResponse.text(200, "static health")
+
+#http(path: "/health", method: Method.Get)
+fn sp_duplicate(req ServerRequest) -> ServerResponse => ServerResponse.text(200, "duplicate")
+fn main() {
+    ro table = routes(sp_health, sp_duplicate)
+}

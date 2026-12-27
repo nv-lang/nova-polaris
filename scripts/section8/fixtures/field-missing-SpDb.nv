@@ -1,0 +1,31 @@
+module section8.app.main
+
+import polaris.{Method, RouteTable, routes, Http, ServerRequest, ServerResponse, serve_once}
+
+type SpDb effect { fn load() -> str }
+type SpClock effect { fn tick() -> str }
+
+#http(path: "/health")
+fn sp_health(req ServerRequest) -> ServerResponse =>
+    ServerResponse.text(200, "static health")
+
+#http(path: "/db")
+fn sp_db(req ServerRequest) SpDb -> ServerResponse =>
+    ServerResponse.text(200, "${req.path()}=${SpDb.load()}")
+
+#http(path: "/db", method: Method.Post)
+fn sp_report(req ServerRequest) SpDb SpClock -> ServerResponse =>
+    ServerResponse.text(200, "${SpDb.load()} at ${SpClock.tick()}")
+
+type StoredRoutes[E effects] value {
+    ro table RouteTable[E]
+}
+
+fn main() Io {
+    ro built StoredRoutes[SpDb SpClock] = {table: routes(sp_health, sp_db, sp_report)}
+    with SpClock = effect SpClock { tick() -> str => "clock" } {
+        ro field = unsafe { serve_once(built.table, "POST /db HTTP/1.1\r\nHost: x\r\n\r\n".bytes()).to_str_unchecked() }
+        assert(field.contains("db at clock"))
+        println("field served")
+    }
+}
