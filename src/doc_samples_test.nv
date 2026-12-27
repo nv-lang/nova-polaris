@@ -25,7 +25,7 @@ import polaris.{FromRequest, FromPath, FromQuery, FromBody, TypedRoute, openapi_
 import polaris.{Bearer, BasicAuth, JwtAuth, JwtClaims, CookieJar}
 import polaris.{SessionStore, memory_session_store, SessionConfig, session, require_jwt}
 import polaris.{BackgroundTasks, StreamBody, sse_event, WebSocketUpgrade, OrderLog}
-import polaris.{serve_once, route_once, capture_log, Log}
+import polaris.{serve_once, route_once, capture_log, capture_log_shared, SharedLines, Log}
 import polaris.ws.{WebSocket, Message}
 import polaris.net.{ServerPolicy}
 import polaris.serve.{serve_router, handle_connection_router}
@@ -677,7 +677,10 @@ test "serving: BackgroundTasks run AFTER the response, in FIFO order" {
     bg.add(|| { order.push(1) })
     bg.add(|| { order.push(2) })
     assert(bg.task_count() == 2)
-    bg.drain() // the connection driver calls this once the response bytes are on the wire
+    mut sink = SharedLines.new()
+    with Log = capture_log_shared(sink) {
+        bg.drain() // the connection driver calls this once the response bytes are on the wire
+    }
     assert(order.len() == 2)
     assert(order.at(0) == 1)
     assert(order.at(1) == 2)

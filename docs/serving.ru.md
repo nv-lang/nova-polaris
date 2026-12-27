@@ -272,15 +272,18 @@ fiber этого соединения, не весь event loop); `StreamBody.fr
 
 ```nova
 test "serving: BackgroundTasks run AFTER the response, in FIFO order" {
-    mut order []int = []
+    mut order = OrderLog.new()
     mut bg = BackgroundTasks.new()
     bg.add(|| { order.push(1) })
     bg.add(|| { order.push(2) })
     assert(bg.task_count() == 2)
-    bg.drain() // the connection driver calls this once the response bytes are on the wire
+    mut sink = SharedLines.new()
+    with Log = capture_log_shared(sink) {
+        bg.drain() // the connection driver calls this once the response bytes are on the wire
+    }
     assert(order.len() == 2)
-    assert(order[0] == 1)
-    assert(order[1] == 2)
+    assert(order.at(0) == 1)
+    assert(order.at(1) == 2)
 }
 ```
 
@@ -321,17 +324,15 @@ test "serving: Log — info/error lines captured, no stdout scraping" {
 собственные `emit`/`@sink` у батарейки `log`, собственные
 `panic_emit`/`@panic_sink` у `ServerPolicy`) — Plan 222.20 §Q3.
 
-Продакшен-код никогда не устанавливает обработчик явно: `real_log()` —
-`#default_handler` (D431) — оба уровня идут в stdout, лениво, при первом
-ambient-обращении. Тесты перенаправляют через
+`real_log()` — обработчик по умолчанию (D431). При первом обращении к
+эффекту он направляет журнал в stdout. Тесты перенаправляют вывод через
 `with Log = capture_log(lines) { ... }` (`lines` — `Vec[str]`, дополняется
-В ПОРЯДКЕ ВЫЗОВОВ — без скрейпинга stdout). Каждая точка вызова в этом
-пакете (`BackgroundTasks.@drain()`, `log_apply` батарейки `log`,
-recover-500-путь `run_request`) зовёт `Log.info`/`Log.error` как СЫРОЙ
-эффект-оп, не через именованную Log-объявляющую функцию —
-`--strict-effects` не проверяет сырой оп против эффект-ряда вызывающего,
-поэтому ни одна из этих функций не несёт `Log` в своей сигнатуре; там
-остаётся только то, что им и так было нужно (`Time`/`Net`/…).
+В ПОРЯДКЕ ВЫЗОВОВ — без скрейпинга stdout).
+У `BackgroundTasks.@drain()` эффект `Log` указан в сигнатуре. Для строгой
+проверки установите обработчик на время вызова. Ошибку задачи может
+записать дочерний файбер, поэтому в тесте используется
+`capture_log_shared(sink)`. Снимок `sink.lines()` можно прочитать после
+завершения задач.
 
 ## Связанные документы
 

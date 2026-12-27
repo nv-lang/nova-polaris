@@ -263,15 +263,18 @@ makes it usable in a socket-free test.
 
 ```nova
 test "serving: BackgroundTasks run AFTER the response, in FIFO order" {
-    mut order []int = []
+    mut order = OrderLog.new()
     mut bg = BackgroundTasks.new()
     bg.add(|| { order.push(1) })
     bg.add(|| { order.push(2) })
     assert(bg.task_count() == 2)
-    bg.drain() // the connection driver calls this once the response bytes are on the wire
+    mut sink = SharedLines.new()
+    with Log = capture_log_shared(sink) {
+        bg.drain() // the connection driver calls this once the response bytes are on the wire
+    }
     assert(order.len() == 2)
-    assert(order[0] == 1)
-    assert(order[1] == 2)
+    assert(order.at(0) == 1)
+    assert(order.at(1) == 2)
 }
 ```
 
@@ -310,17 +313,13 @@ replaced three independent hand-rolled sink copies (`BackgroundTasks`'s own
 `@emit`/`@sink`, the `log` battery's own `emit`/`@sink`,
 `ServerPolicy`'s own `panic_emit`/`@panic_sink`) — Plan 222.20 §Q3.
 
-Production code never installs a handler explicitly: `real_log()` is
-`#default_handler` (D431) — both levels go to stdout, lazily, on first
-ambient use. Tests redirect with `with Log = capture_log(lines) { ... }`
+`real_log()` is the default handler (D431). On first ambient use it sends
+log output to stdout. Tests redirect with `with Log = capture_log(lines) { ... }`
 (`lines` is a `Vec[str]`, appended to IN CALL ORDER — no stdout scraping).
-Every call site in this package (`BackgroundTasks.@drain()`, the `log`
-battery's `log_apply`, `run_request`'s recover-500 path) calls
-`Log.info`/`Log.error` as a **raw effect op**, not through a Log-declaring
-named function — `--strict-effects` does not check a raw op against the
-caller's own effect row, so none of those functions carry `Log` in their
-signature; only `Time`/`Net`/whatever else they already needed shows up
-there.
+`BackgroundTasks.@drain()` declares `Log` in its signature. Install a
+handler around the call in strict tests. A child fiber can log a task failure,
+so use `capture_log_shared(sink)` and read the `sink.lines()` snapshot after
+the tasks finish.
 
 ## Related documents
 

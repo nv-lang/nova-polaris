@@ -11,11 +11,9 @@
 // across nova-http + its dependencies at the time it was added.
 //
 // Plan 222.20 Ф.3 Волна A (§Q3): panic/throw logging is intercepted via
-// `with Log = capture_log(logs) { ... }` (`log.nv`, `polaris` root) around
-// `bg.drain()` — NOT the retired `bg.sink(f)` closure-callback shape (see
-// `background.nv`'s own banner for the consolidation rationale). Asserts on
-// `logs`/`order` stay INSIDE the `with` block (same convention
-// `middleware/log_test.nv`/`std/concurrency/retry_test.nv` use).
+// `with Log = capture_log_shared(logs) { ... }` (`log.nv`, `polaris` root) around
+// `bg.drain()`. The handler can run in a child fiber. After the drain joins
+// its tasks, `SharedLines.lines()` gives a snapshot for assertions.
 //
 // p-s1a2 (№289, S1a adversarial-pass hole): a bare `mut order []int`
 // captured by the task closures below is EXACTLY the D441 §5 "closure as
@@ -76,7 +74,8 @@ test "drain(): tasks run in FIFO order (execution order, not queue order)" {
     bg.add(|| { order.push(2) })
     bg.add(|| { order.push(3) })
     assert(bg.task_count() == 3)
-    bg.drain()
+    mut sink = SharedLines.new()
+    with Log = capture_log_shared(sink) { bg.drain() }
     assert(order.len() == 3)
     assert(order.at(0) == 1)
     assert(order.at(1) == 2)
@@ -101,25 +100,27 @@ test "drain(): tasks only run after the explicit checkpoint (\"response sent\")"
     assert(!ran_before_response.load())
     assert(!ran_after_response.load())
     // "after the response": drain runs the queued task now.
-    bg.drain()
+    mut sink = SharedLines.new()
+    with Log = capture_log_shared(sink) { bg.drain() }
     assert(!ran_before_response.load())
     assert(ran_after_response.load())
 }
 
 test "drain(): a panicking task doesn't stop the rest and doesn't crash" {
     mut order = OrderLog.new()
-    mut logs []str = []
+    mut sink = SharedLines.new()
     mut bg = BackgroundTasks.new()
     bg.add(|| { order.push(1) })
     bg.add(|| { panic("boom") })
     bg.add(|| { order.push(3) })
-    with Log = capture_log(logs) {
+    with Log = capture_log_shared(sink) {
         bg.drain()
         // 1st and 3rd ran; 2nd's panic didn't take out the 3rd, and the
         // process is still here to assert on it.
         assert(order.len() == 2)
         assert(order.at(0) == 1)
         assert(order.at(1) == 3)
+        ro logs = sink.lines()
         assert(logs.len() == 1)
         assert(logs[0].find("boom").is_some())
     }
@@ -127,16 +128,17 @@ test "drain(): a panicking task doesn't stop the rest and doesn't crash" {
 
 test "drain(): a throwing task is isolated the same way as a panicking one" {
     mut order = OrderLog.new()
-    mut logs []str = []
+    mut sink = SharedLines.new()
     mut bg = BackgroundTasks.new()
     bg.add(|| { order.push(1) })
     bg.add(|| { throw "typed failure" })
     bg.add(|| { order.push(3) })
-    with Log = capture_log(logs) {
+    with Log = capture_log_shared(sink) {
         bg.drain()
         assert(order.len() == 2)
         assert(order.at(0) == 1)
         assert(order.at(1) == 3)
+        ro logs = sink.lines()
         assert(logs.len() == 1)
         assert(logs[0].find("typed failure").is_some())
     }
@@ -144,17 +146,18 @@ test "drain(): a throwing task is isolated the same way as a panicking one" {
 
 test "drain(): multiple failures each get logged, order preserved across them" {
     mut order = OrderLog.new()
-    mut logs []str = []
+    mut sink = SharedLines.new()
     mut bg = BackgroundTasks.new()
     bg.add(|| { panic("first") })
     bg.add(|| { order.push(1) })
     bg.add(|| { panic("second") })
     bg.add(|| { order.push(2) })
-    with Log = capture_log(logs) {
+    with Log = capture_log_shared(sink) {
         bg.drain()
         assert(order.len() == 2)
         assert(order.at(0) == 1)
         assert(order.at(1) == 2)
+        ro logs = sink.lines()
         assert(logs.len() == 2)
         assert(logs[0].find("first").is_some())
         assert(logs[1].find("second").is_some())
@@ -164,7 +167,8 @@ test "drain(): multiple failures each get logged, order preserved across them" {
 test "drain(): empty collector is a no-op" {
     mut bg = BackgroundTasks.new()
     assert(bg.task_count() == 0)
-    bg.drain()
+    mut sink = SharedLines.new()
+    with Log = capture_log_shared(sink) { bg.drain() }
 }
 
 test "add(): fluent chain returns the same collector" {
@@ -172,7 +176,8 @@ test "add(): fluent chain returns the same collector" {
     mut bg = BackgroundTasks.new()
     bg.add(|| { order.push(1) }).add(|| { order.push(2) })
     assert(bg.task_count() == 2)
-    bg.drain()
+    mut sink = SharedLines.new()
+    with Log = capture_log_shared(sink) { bg.drain() }
     assert(order.len() == 2)
     assert(order.at(0) == 1)
     assert(order.at(1) == 2)
@@ -186,11 +191,12 @@ test "ServerResponse.background()/take_background(): round-trips the collector" 
     bg.add(|| { ran.store(true) })
     mut resp = ServerResponse.text(200, "ok")
     resp.background(bg)
-    match resp.take_background() {
-        Some(mut tasks) => {
-            tasks.drain()
+    mut sink = SharedLines.new()
+    with Log = capture_log_shared(sink) {
+        match resp.take_background() {
+            Some(mut tasks) => tasks.drain()
+            None => assert(false)
         }
-        None => assert(false)
     }
     assert(ran.load())
 }
