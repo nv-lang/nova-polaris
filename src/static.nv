@@ -74,12 +74,15 @@ export fn static_handler[F ReadFs](fs F, cfg Static, param str) -> Handler {
     // Param → local copies before capture ([M-16]-family, cors.nv precedent).
     // Closure-full + auto-lift into `Handler` in return position (D55).
     ro f = fs
-    ro c = cfg
+    ro c = copy_static_config(cfg)
     ro p = param
     fn(req ServerRequest) -> ServerResponse => serve_path(f, c, req.param(p) ?? "", req)
 }
 
 // ── internals ───────────────────────────────────────────────────────────────
+
+fn copy_static_config(cfg Static) -> Static =>
+    { index: cfg.index, cache_control: cfg.cache_control }
 
 fn resolve_static_path(cfg Static, path str) -> str {
     ro rel0 = if path.starts_with("/") { path[1..path.byte_len()] } else { path }
