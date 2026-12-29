@@ -23,7 +23,7 @@
 module rt.handle_connection_smoke
 
 import std.net.{TcpListener, TcpStream, SocketAddr, real_net}
-import polaris.{Router, ServerResponse}
+import polaris.{Router, ServerResponse, real_log}
 import polaris.serve.{handle_connection_router}
 
 fn health_routes() -> Router {
@@ -34,7 +34,7 @@ fn health_routes() -> Router {
 }
 
 test "servernet: live GET /health round-trip over loopback" {
-    with Net = real_net() {
+    with Net = real_net(), Log = real_log() {
         consume lst = match TcpListener.bind(SocketAddr.loopback(0)) {
             Ok(consume l)  => l
             Err(_) => { assert(false); return }

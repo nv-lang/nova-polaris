@@ -23,7 +23,7 @@
 module rt.ws_upgrade_hijack_smoke
 
 import std.net.{TcpListener, TcpStream, SocketAddr, real_net}
-import polaris.{Router, ServerRequest, ServerResponse, WebSocketUpgrade, route_once}
+import polaris.{Router, ServerRequest, ServerResponse, WebSocketUpgrade, route_once, real_log}
 import polaris.ws.{Frame, OpCode, Message, WebSocket, frame_len_hint}
 import polaris.net.{ServerPolicy, serve_connection}
 
@@ -70,12 +70,12 @@ fn ws_routes() -> Router {
     r
 }
 
-fn make_handler(r Router) -> fn([]u8) -> ServerResponse =>
+fn make_handler(r Router) -> fn([]u8) forbid Exclusive SameThread MainThread -> ServerResponse =>
     fn(raw []u8) -> ServerResponse { route_once(r, raw) }
 
 test "servernet: WebSocketUpgrade.on_upgrade hijack is wired live through serve_connection (HTTP upgrade -> real WS echo)" {
     // Leave Time operations to the standard real clock and scheduler.
-    with Net = real_net(), Time = effect Time {} {
+    with Net = real_net(), Time = effect Time {}, Log = real_log() {
         consume lst = match TcpListener.bind(SocketAddr.loopback(0)) {
             Ok(consume l) => l
             Err(_) => { assert(false); return }

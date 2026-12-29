@@ -18,7 +18,7 @@
 module rt.ratelimit_concurrent_smoke
 
 import std.net.{TcpListener, TcpStream, SocketAddr, real_net}
-import polaris.{Router, ServerRequest, ServerResponse}
+import polaris.{Router, ServerRequest, ServerResponse, real_log}
 import polaris.middleware.ratelimit.{ratelimit}
 import polaris.net.{ServerPolicy}
 import polaris.serve.{serve_router}
@@ -35,7 +35,7 @@ fn limited_routes() Time -> Router {
 
 test "ratelimit(): CONCURRENCY connections at once against ONE shared bucket table — exact admission before refill" {
     // Leave Time operations to the standard real clock and scheduler.
-    with Net = real_net(), Time = effect Time {} {
+    with Net = real_net(), Time = effect Time {}, Log = real_log() {
         // `port_tx` gets ONE send per client (not one shared value) — each
         // client spawn does its OWN `port_rx.recv()`, and a `Channel` value
         // is delivered to exactly ONE receiver (`serve_policy_smoke.nv`'s

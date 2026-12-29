@@ -67,6 +67,7 @@ import std.text
 // CollectedRoute in server_router.nv: sidesteps relying on untested
 // tuple-of-non-str-scalar Vec element shapes) ──────────────────────────────
 
+#impl(Clone)
 type HoistedSchema  value { ro name str, ro schema str }
 // mut hoisted: the Record arm of shape_to_schema appends the accumulated
 // components/schemas through a mut binding — D175/E_READONLY_FIELD (0.1.10,

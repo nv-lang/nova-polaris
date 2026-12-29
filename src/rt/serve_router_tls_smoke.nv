@@ -4,7 +4,7 @@ module rt.serve_router_tls_smoke
 import std.runtime.sync.{AtomicIntCell}
 import std.net.{TcpListener, TcpStream, SocketAddr, real_net}
 import tls.{TlsStream, ServerConfig, ClientConfig, VerificationMode}
-import polaris.{Router, ServerRequest, ServerResponse, StreamBody, HeaderMap}
+import polaris.{Router, ServerRequest, ServerResponse, StreamBody, HeaderMap, real_log}
 import polaris.net.{ServerPolicy}
 import polaris.serve.{serve_router_tls, serve_router_tls_with_config}
 
@@ -70,7 +70,7 @@ test "HTTPS: fixed and streaming responses with write idle enabled" {
 
 fn exercise_tls_responses(timed bool) Detach {
     // Leave Time operations to the standard real clock and scheduler.
-    with Net = real_net(), Time = effect Time {} {
+    with Net = real_net(), Time = effect Time {}, Log = real_log() {
         ro (tx, rx) = Channel[u16].new(1)
         ro stop = CancelToken.new()
         ro hits = AtomicIntCell.new(0)
@@ -135,7 +135,7 @@ fn expect_deadline(port int, partial str, minimum_ms int) Net Time {
 }
 
 test "HTTPS: one slot covers handshake, failure, timeout, idle and one-request close" {
-    with Net = real_net(), Time = effect Time {} {
+    with Net = real_net(), Time = effect Time {}, Log = real_log() {
         ro (tx, rx) = Channel[u16].new(1)
         ro stop = CancelToken.new()
         ro hits = AtomicIntCell.new(0)
@@ -190,7 +190,7 @@ test "HTTPS: one slot covers handshake, failure, timeout, idle and one-request c
 }
 
 test "HTTPS: truncated frames never dispatch and handshake deadline ends before HTTP" {
-    with Net = real_net(), Time = effect Time {} {
+    with Net = real_net(), Time = effect Time {}, Log = real_log() {
         ro (tx, rx) = Channel[u16].new(1)
         ro stop = CancelToken.new()
         ro hits = AtomicIntCell.new(0)
@@ -257,7 +257,7 @@ fn connect_with_alpn(port int) Net -> TlsStream {
 }
 
 test "HTTPS: two listeners sample one provider per connection and retain live sessions" {
-    with Net = real_net(), Time = effect Time {} {
+    with Net = real_net(), Time = effect Time {}, Log = real_log() {
         ro (tx, rx) = Channel[u16].new(2)
         ro stop = CancelToken.new()
         ro hits = AtomicIntCell.new(0)

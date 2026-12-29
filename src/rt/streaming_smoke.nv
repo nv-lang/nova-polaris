@@ -14,7 +14,7 @@
 module rt.streaming_smoke
 
 import std.net.{TcpListener, TcpStream, SocketAddr, real_net}
-import polaris.{Router, ServerResponse, StreamBody, sse_event}
+import polaris.{Router, ServerResponse, StreamBody, sse_event, real_log}
 import polaris.serve.{handle_connection_router}
 
 fn sse_routes() -> Router {
@@ -27,7 +27,7 @@ fn sse_routes() -> Router {
 }
 
 test "servernet: live SSE streaming round-trip over loopback" {
-    with Net = real_net() {
+    with Net = real_net(), Log = real_log() {
         consume lst = match TcpListener.bind(SocketAddr.loopback(0)) {
             Ok(consume l)  => l
             Err(_) => { assert(false); return }

@@ -71,7 +71,7 @@ import polaris.{BackgroundTasks}
 /// for the graceful-shutdown lifecycle TODO — this is the live integration
 /// point 222.7's `ServerPolicy` will need to hook into.
 #stable(since: "0.1")
-export fn handle_connection[E effects](consume stream TcpStream, handler fn([]u8) E forbid Exclusive SameThread MainThread -> ServerResponse) Net E -> Result[(), NetError] {
+export fn handle_connection[E effects](consume stream TcpStream, handler fn([]u8) E forbid Exclusive SameThread MainThread -> ServerResponse) Net Log E -> Result[(), NetError] {
     ro raw = read_request(stream)
     ro resp = handler(raw)
     ro bg = resp.take_background()
@@ -93,7 +93,7 @@ export fn handle_connection[E effects](consume stream TcpStream, handler fn([]u8
 // Drain queued `BackgroundTasks`, if the response carried any (Plan 222.16).
 // A no-op for the (overwhelmingly common) case of a response with no
 // background work attached.
-fn run_background(bg Option[BackgroundTasks]) {
+fn run_background(bg Option[BackgroundTasks]) Log {
     match bg {
         Some(mut tasks) => { tasks.drain() }
         None => ()

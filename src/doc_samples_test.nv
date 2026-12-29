@@ -84,7 +84,7 @@ test "overview: minimal handler, routed and served without a socket" {
 /// timeouts/admission-control/keep-alive (`ServerPolicy` — see serving.md).
 /// Never called from a test (needs a live listener); compiling this
 /// function is the proof the signatures below are real.
-fn overview_main() Net Time Detach -> () {
+fn overview_main() Net Time Detach Log -> () {
     mut app = Router[()].new()
     app.get("/hello/{name}", fn(req ServerRequest) -> ServerResponse {
         ro name = req.param("name") ?? "world"
@@ -469,7 +469,7 @@ test "batteries: log — one line per request, X-Request-Id propagated" {
     mut lines []str = []
     ro cfg = AccessLog.new()
     with Time = th.fixed_ms(0), Log = capture_log(lines) {
-        mut r = Router[()].new()
+        mut r = Router[Time Log].new()
         r.use(logger(cfg))
         r.get("/x", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(StatusCode.OK, "ok"))!!
         ro resp = route_once(r, get_req("/x"))
@@ -715,7 +715,7 @@ test "serving: SSE — text/event-stream headers + event/data framing" {
 /// `ServerPolicy`) over a bound listener. `handle_connection_router` is the
 /// single-shot (`Connection: close`) alternative for one already-accepted
 /// stream. Cannot run inside `test { }` (opens a real listening socket).
-fn serving_main(consume listener TcpListener, consume single TcpStream, app Router) Net Time Detach -> () {
+fn serving_main(consume listener TcpListener, consume single TcpStream, app Router) Net Time Detach Log -> () {
     serve_router(listener, app, ServerPolicy.new())
     ro _ = handle_connection_router(single, app)
 }

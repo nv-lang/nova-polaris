@@ -45,5 +45,5 @@ import polaris.net.{ServerPolicy}
 /// Обработчики запросов выполняются в файберах. Установленные обработчики
 /// эффектов строки `E` должны допускать параллельные вызовы.
 #stable(since: "0.1")
-export fn serve[E effects](router Router[E], addr str, stop Option[CancelToken] = None) Net Time Detach E -> Result[(), NetError] =>
+export fn serve[E effects](router Router[E], addr str, stop Option[CancelToken] = None) Net Time Detach Log E -> Result[(), NetError] =>
     serve_addr[E](addr, router, ServerPolicy.new(), stop: stop)

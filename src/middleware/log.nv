@@ -21,16 +21,10 @@
 // `RealIP` is OPT-IN (chi's own caveat: `X-Forwarded-For` is
 // client-controlled — only enable behind a proxy you trust to overwrite it).
 //
-// Effect note: the wrapped handler's BODY calls `Time`-row AND `Log`-row
-// (raw op, see below) functions while `Handler` stays the pure
-// `fn(ServerRequest) -> ServerResponse` — `Time` is allowed because it has
-// an ambient default handler (probed and pinned by the flagship
-// aggregator's `snapshot_body`, examples/flagship §banner); `Log.info(...)`
-// below is a RAW op call (design note §0 Ф-C, `log.nv`'s own banner) — not
-// checked under `--strict-effects` at all, so it needs neither `with` nor a
-// row entry on any function in this file.
+// Construction is pure. Each request measures Time and emits Log via the
+// caller's handlers; a custom Log handler captures the access line.
 //
-// Closure discipline ([M-16]-family, see middleware/cors.nv): struct params
+//// Closure discipline ([M-16]-family, see middleware/cors.nv): struct params
 // are copied to locals before capture; every closure captures only from its
 // direct enclosing scope.
 //
@@ -79,15 +73,10 @@ export fn AccessLog mut @request_id(on bool) -> @ { @request_id = on }
 #stable(since: "0.1")
 export fn AccessLog mut @real_ip(on bool) -> @ { @real_ip = on }
 
-/// Build the middleware. `Time` row: the per-request line measures elapsed
-/// time via `Monotonic.now()` (ambient default in prod; a test builds under
-/// `th.fixed_ms` — same row-declaration chain as `ratelimit()`,
-/// strict-effects package gate 222 §9). `Log` is NOT in this row — the
-/// per-request line is emitted through a raw `Log.info(...)` op inside
-/// `log_apply` (design note §0 Ф-C), which `--strict-effects` does not
-/// check.
+/// Build the middleware. Time and Log are required when it handles a
+/// request. Construction allocates its counter without using either effect.
 #stable(since: "0.1")
-fn AccessLog @middleware() Time -> Middleware {
+fn AccessLog @middleware() -> Middleware[Time Log] {
     ro cfg = @
     // Request-id counter — same shape as `ratelimit.nv`'s `mut table =
     // BucketTable.new()`: built once per middleware value, captured by the
@@ -96,12 +85,12 @@ fn AccessLog @middleware() Time -> Middleware {
     // request counter is runtime state, not something you can write to a
     // config file).
     mut counter = AtomicInt.new(0)
-    middleware(fn(req ServerRequest, next Handler) Time -> ServerResponse => log_apply(cfg, counter, next, req))
+    middleware[Time Log](fn(req ServerRequest, next Handler[Time Log]) Time Log -> ServerResponse => log_apply(cfg, counter, next, req))
 }
 
 /// Convenience: `logger(AccessLog.new())` → ready `Middleware` (chi's name).
 #stable(since: "0.1")
-export fn logger(cfg AccessLog) Time -> Middleware => cfg.middleware()
+export fn logger(cfg AccessLog) -> Middleware[Time Log] => cfg.middleware()
 
 // ── internals ───────────────────────────────────────────────────────────────
 
@@ -109,7 +98,7 @@ export fn logger(cfg AccessLog) Time -> Middleware => cfg.middleware()
 // ([M-16]: a CAPTURED Handler must not be called by identifier; the flat
 // `middleware(...)` closure above captures `cfg` and `counter` and passes
 // `next` through as its own closure param).
-fn log_apply(cfg AccessLog, mut counter AtomicInt, next Handler, req ServerRequest) Time -> ServerResponse {
+fn log_apply(cfg AccessLog, mut counter AtomicInt, next Handler[Time Log], req ServerRequest) Time Log -> ServerResponse {
     ro t0 = Monotonic.now()
     ro id = if cfg.request_id { request_id_of(counter, req) } else { "" }
     mut resp = next(req)
@@ -125,8 +114,6 @@ fn log_apply(cfg AccessLog, mut counter AtomicInt, next Handler, req ServerReque
         ro ip = real_ip_of(req)
         if ip != "" { sb.append(" from ${ip}") }
     }
-    // Raw `Log` op (design note §0 Ф-C) — `log_apply`'s own row stays
-    // `Time` only, see this file's banner.
     Log.info(sb.into_str())
     resp
 }

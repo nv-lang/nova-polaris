@@ -15,7 +15,7 @@ import polaris.net.{handle_connection_tls, ServerPolicy, serve_secure, serve_sec
 /// close`, one request per connection — for a full accept loop that also
 /// performs the handshake, use `serve_tls` instead.
 #stable(since: "0.1")
-export fn handle_connection_router_tls[E effects](consume stream TlsStream, router Router[E]) Net E -> Result[(), TlsError] =>
+export fn handle_connection_router_tls[E effects](consume stream TlsStream, router Router[E]) Net Log E -> Result[(), TlsError] =>
     handle_connection_tls[E](stream, router_callback[E](router))
 
 /// `serve_addr`, but over TLS — see this file's own banner for the API
@@ -71,7 +71,7 @@ export fn serve_tls[E effects](addr str, tls_cfg ServerConfig, router Router[E])
 /// and stop/drain semantics as serve_router. Admission precedes the handshake.
 /// Overload closes TCP without a plaintext 503. Configure HTTP/1.1 only.
 /// Raw TCP upgrade hooks cannot take ownership of an encrypted stream.
-export fn serve_router_tls[E effects](consume listener TcpListener, tls_cfg ServerConfig, router Router[E], policy ServerPolicy, stop Option[CancelToken] = None) Net Time Detach E -> () {
+export fn serve_router_tls[E effects](consume listener TcpListener, tls_cfg ServerConfig, router Router[E], policy ServerPolicy, stop Option[CancelToken] = None) Net Time Detach Log E -> () {
     serve_secure[E](listener, tls_cfg, router_callback_with_limits[E](router, policy.multipart_limits()), policy, stop)
 }
 
@@ -85,6 +85,6 @@ export fn serve_router_tls[E effects](consume listener TcpListener, tls_cfg Serv
 /// a `Mutex`). Return an owned value, not an alias of storage the writer
 /// replaces. Whether the new pair is valid stays with the application: an
 /// invalid pair fails that connection's handshake only.
-export fn serve_router_tls_with_config[E effects](consume listener TcpListener, current fn() forbid Exclusive SameThread -> ServerConfig, router Router[E], policy ServerPolicy, stop Option[CancelToken] = None) Net Time Detach E -> () {
+export fn serve_router_tls_with_config[E effects](consume listener TcpListener, current fn() forbid Exclusive SameThread -> ServerConfig, router Router[E], policy ServerPolicy, stop Option[CancelToken] = None) Net Time Detach Log E -> () {
     serve_secure_with_config[E](listener, current, router_callback_with_limits[E](router, policy.multipart_limits()), policy, stop)
 }

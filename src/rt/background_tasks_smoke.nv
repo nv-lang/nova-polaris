@@ -25,7 +25,7 @@
 module rt.background_tasks_smoke
 
 import std.net.{TcpListener, TcpStream, SocketAddr, real_net}
-import polaris.{Router, ServerResponse, BackgroundTasks}
+import polaris.{Router, ServerResponse, BackgroundTasks, real_log}
 import polaris.serve.{handle_connection_router}
 
 fn routes(ran_tx ChanWriter[bool]) -> Router {
@@ -42,7 +42,7 @@ fn routes(ran_tx ChanWriter[bool]) -> Router {
 }
 
 test "servernet: BackgroundTasks attached to a live response actually drains" {
-    with Net = real_net() {
+    with Net = real_net(), Log = real_log() {
         consume lst = match TcpListener.bind(SocketAddr.loopback(0)) {
             Ok(consume l)  => l
             Err(_) => { assert(false); return }

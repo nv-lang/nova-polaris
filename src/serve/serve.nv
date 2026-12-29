@@ -32,7 +32,7 @@ import polaris.net.{handle_connection, serve as net_serve, ServerPolicy}
 /// request per connection. For keep-alive/deadlines/body-cap/chunked-decode
 /// use `serve_router` (a full accept loop) instead.
 #stable(since: "0.1")
-export fn handle_connection_router[E effects](consume stream TcpStream, router Router[E]) Net E -> Result[(), NetError] =>
+export fn handle_connection_router[E effects](consume stream TcpStream, router Router[E]) Net Log E -> Result[(), NetError] =>
     handle_connection[E](stream, router_callback[E](router))
 
 /// `http.servernet.serve`, but taking a `Router` directly (thin sugar) — the
@@ -48,7 +48,7 @@ export fn handle_connection_router[E effects](consume stream TcpStream, router R
 /// ends, accepted connections get `policy.graceful_drain()` to finish, and
 /// the call RETURNS. Omitted, the loop runs forever as before.
 #stable(since: "0.1")
-export fn serve_router[E effects](consume listener TcpListener, router Router[E], policy ServerPolicy, stop Option[CancelToken] = None) Net Time Detach E -> () {
+export fn serve_router[E effects](consume listener TcpListener, router Router[E], policy ServerPolicy, stop Option[CancelToken] = None) Net Time Detach Log E -> () {
     net_serve[E](listener, router_callback_with_limits[E](router, policy.multipart_limits()), policy, stop: stop)
 }
 
@@ -60,7 +60,7 @@ export fn serve_router[E effects](consume listener TcpListener, router Router[E]
 /// address or a bind failure (e.g. the port already in use) is returned as
 /// an `Err` value, never a panic.
 #stable(since: "0.1")
-export fn serve_addr[E effects](addr str, router Router[E], policy ServerPolicy, stop Option[CancelToken] = None) Net Time Detach E -> Result[(), NetError] {
+export fn serve_addr[E effects](addr str, router Router[E], policy ServerPolicy, stop Option[CancelToken] = None) Net Time Detach Log E -> Result[(), NetError] {
     ro sock = addr.to_socket_addr()?
     consume listener = TcpListener.bind(sock)?
     serve_router[E](listener, router, policy, stop: stop)

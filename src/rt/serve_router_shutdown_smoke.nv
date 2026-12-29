@@ -15,7 +15,7 @@ module rt.serve_router_shutdown_smoke
 
 import std.net.{TcpListener, SocketAddr, real_net}
 import std.time.duration
-import polaris.{Router, ServerRequest, ServerResponse}
+import polaris.{Router, ServerRequest, ServerResponse, real_log}
 import polaris.net.{ServerPolicy}
 import polaris.serve.{serve_router}
 
@@ -29,7 +29,7 @@ fn routes() -> Router {
 
 test "serve_router(): the stop token passes through and the call returns" {
     // Leave Time operations to the standard real clock and scheduler.
-    with Net = real_net(), Time = effect Time {} {
+    with Net = real_net(), Time = effect Time {}, Log = real_log() {
         ro (done_tx, done_rx) = Channel[bool].new(1)
         ro tok = CancelToken.new()
         with Fail[TimeoutError] = |_e| interrupt () {

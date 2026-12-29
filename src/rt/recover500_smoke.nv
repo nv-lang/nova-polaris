@@ -49,7 +49,7 @@ fn recover_routes() -> Router {
     r
 }
 
-fn make_handler(r Router) -> fn([]u8) -> ServerResponse =>
+fn make_handler(r Router) -> fn([]u8) forbid Exclusive SameThread MainThread -> ServerResponse =>
     fn(raw []u8) -> ServerResponse { route_once(r, raw) }
 
 test "servernet: recover-500 — handler panic -> 500, connection stays alive for the NEXT request, panic logged" {

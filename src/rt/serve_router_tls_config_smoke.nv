@@ -4,7 +4,7 @@ module rt.serve_router_tls_config_smoke
 import std.runtime.sync.{Mutex, AtomicIntCell}
 import std.net.{TcpListener, TcpStream, SocketAddr, real_net}
 import tls.{TlsStream, ServerConfig, ClientConfig, VerificationMode}
-import polaris.{Router, ServerRequest, ServerResponse}
+import polaris.{Router, ServerRequest, ServerResponse, real_log}
 import polaris.net.{ServerPolicy}
 import polaris.serve.{serve_router_tls_with_config}
 
@@ -114,7 +114,7 @@ fn policy_with(slots int) -> ServerPolicy {
 
 test "HTTPS config provider: two listeners rotate one source; an old keep-alive keeps its pair" {
     // Leave Time operations to the standard real clock and scheduler.
-    with Net = real_net(), Time = effect Time {} {
+    with Net = real_net(), Time = effect Time {}, Log = real_log() {
         ro (tx_a, rx_a) = Channel[u16].new(1)
         ro (tx_b, rx_b) = Channel[u16].new(1)
         // One token per listener: a token binds to one live scope.
@@ -179,7 +179,7 @@ test "HTTPS config provider: two listeners rotate one source; an old keep-alive 
 }
 
 test "HTTPS config provider: overload never calls it, a freed slot is reused and stop closes the listener" {
-    with Net = real_net(), Time = effect Time {} {
+    with Net = real_net(), Time = effect Time {}, Log = real_log() {
         ro (tx, rx) = Channel[u16].new(1)
         ro (done, stopped) = Channel[int].new(1)
         ro stop = CancelToken.new()

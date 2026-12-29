@@ -17,7 +17,7 @@
 module rt.background_tasks_serve_router_smoke
 
 import std.net.{TcpListener, TcpStream, SocketAddr, real_net}
-import polaris.{Router, ServerRequest, ServerResponse, BackgroundTasks}
+import polaris.{Router, ServerRequest, ServerResponse, BackgroundTasks, real_log}
 import polaris.net.{ServerPolicy}
 import polaris.serve.{serve_router}
 
@@ -36,7 +36,7 @@ fn routes(ran_tx ChanWriter[bool]) -> Router {
 
 test "[M-serve-router-background-tasks-not-drained]: serve_router() drains BackgroundTasks after a keep-alive response" {
     // Leave Time operations to the standard real clock and scheduler.
-    with Net = real_net(), Time = effect Time {} {
+    with Net = real_net(), Time = effect Time {}, Log = real_log() {
         ro (port_tx, port_rx) = Channel[u16].new(1)
         ro (got_tx, got_rx) = Channel[[]u8].new(1)
         ro (ran_tx, ran_rx) = Channel[bool].new(1)
