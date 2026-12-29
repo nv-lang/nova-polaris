@@ -1,5 +1,17 @@
 # Polaris release notes
 
+## 0.4.0
+
+- Upgrade Oracle, its standard library and runtime together to 0.1.20.
+  Projects on Oracle 0.1.19 should keep Polaris 0.3.2 and its lock file.
+- Update direct dependencies to HTTP 0.5, TLS 0.5 and Compress 0.4,
+  then run `nova update` in each project and commit its lock file.
+- Declare or handle `Log` when serving requests or using logging middleware.
+  Session dispatch requires both `Random` and `SessionStore`.
+- Use `session_for[E]` and `require_jwt_for[E]` to compose middleware
+  with other router effects. The original `session` and `require_jwt`
+  factories remain available. See [the authentication example](examples/05-auth/src/main.nv).
+
 ## 0.3.2
 
 - Declare the generic JSON response receiver as `gen[Serialize]` for
