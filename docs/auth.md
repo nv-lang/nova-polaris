@@ -149,7 +149,7 @@ response are legal and common — this is not `resp.header`, which replaces).
 test "auth: session assigns + persists a session id via cookie" {
     with Time = th.fixed_ms(1_000), Random = th.seeded(7), SessionStore = memory_session_store(60_000) {
         ro cfg = SessionConfig.new().with_cookie_name("sess")
-        mut r = Router[Random].new()
+        mut r = Router[Random SessionStore].new()
         r.use(session(cfg))
         r.get("/s", fn(req ServerRequest) -> ServerResponse {
             ro sid = req.param("session_id") ?? "?"
@@ -165,7 +165,7 @@ test "auth: session assigns + persists a session id via cookie" {
 }
 ```
 
-`session(cfg)` returns `Middleware[Random]`. It guarantees every request reaches
+`session(cfg)` returns `Middleware[Random SessionStore]`. It guarantees every request reaches
 its handler with a `session_id` **path-param-style** value — read it with
 `req.param("session_id")`, the same channel `{name}` path segments use. A
 request with no session cookie gets a fresh id (16 random bytes,
@@ -190,6 +190,21 @@ stdout-style default. `SessionData` is flat `str → str` key/value
 This is explicitly a **skeleton**, not a finished sessions subsystem — see
 [roadmap.md](roadmap.md) for what's next (a generic multi-backend layer,
 once generic-capture codegen is proven safe for it).
+
+## Auth middleware on a shared router row
+
+`Router[E].use` takes middleware with the router's row. For a
+`Router[Time Random SessionStore]`, register `session_for[Time](cfg)` on the
+session router and `require_jwt_for[Random SessionStore](auth)` on the private
+router before nesting them into the parent. See [example 05](../examples/05-auth).
+
+`require_jwt_for[E]` adds the mandatory `Time` effect for token verification.
+`session_for[E]` adds `Random` for fresh IDs and `SessionStore` for saving
+new sessions. Install the store handler around dispatch. The built-in
+in-memory store reads TTL time through `Time`. The additional row `E` is
+available to the downstream route handler in either case. The short
+`require_jwt(auth)` and `session(cfg)` forms use an empty additional row.
+
 
 ## Related documents
 

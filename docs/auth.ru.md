@@ -152,7 +152,7 @@ test "auth: CookieJar + Set-Cookie round-trip" {
 test "auth: session assigns + persists a session id via cookie" {
     with Time = th.fixed_ms(1_000), Random = th.seeded(7), SessionStore = memory_session_store(60_000) {
         ro cfg = SessionConfig.new().with_cookie_name("sess")
-        mut r = Router[Random].new()
+        mut r = Router[Random SessionStore].new()
         r.use(session(cfg))
         r.get("/s", fn(req ServerRequest) -> ServerResponse {
             ro sid = req.param("session_id") ?? "?"
@@ -168,7 +168,7 @@ test "auth: session assigns + persists a session id via cookie" {
 }
 ```
 
-`session(cfg)` возвращает `Middleware[Random]` и гарантирует, что каждый запрос
+`session(cfg)` возвращает `Middleware[Random SessionStore]` и гарантирует, что каждый запрос
 доходит до обработчика со значением `session_id`, доступным **по каналу
 path-параметров** — читайте через `req.param("session_id")`, тем же
 каналом, что используют `{name}`-сегменты пути. Запрос без cookie сессии
@@ -194,6 +194,23 @@ eager-сохранение пустой сессии и `Set-Cookie` с безо
 Это осознанно **скелет**, не законченная подсистема сессий — что дальше —
 см. [roadmap.md](roadmap.ru.md) (обобщённый multi-backend слой, отложенный
 до подтверждения безопасности generic-захвата в кодогене для этой формы).
+
+## Middleware авторизации с общей строкой маршрутизаторов
+
+`Router[E].use` принимает middleware со строкой маршрутизатора. Для
+`Router[Time Random SessionStore]` зарегистрируйте `session_for[Time](cfg)`
+на маршрутизаторе сессий и `require_jwt_for[Random SessionStore](auth)` на
+закрытом маршрутизаторе перед их подключением к родительскому. См.
+[пример 05](../examples/05-auth).
+
+`require_jwt_for[E]` добавляет обязательный `Time` для проверки токена.
+`session_for[E]` добавляет `Random` для новых идентификаторов и
+`SessionStore` для сохранения новых сессий. Установите обработчик хранилища
+вокруг диспетчеризации. Встроенное хранилище читает время для TTL через
+`Time`. В обоих случаях дополнительная строка `E` доступна обработчику
+маршрута. Короткие формы `require_jwt(auth)` и `session(cfg)` используют
+пустую дополнительную строку.
+
 
 ## Связанные документы
 

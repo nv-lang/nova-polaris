@@ -272,7 +272,7 @@ export fn JwtAuth @claims_at[T Deserialize](req ServerRequest, now_ms u64) -> Re
 // not from a plain `Handler` body, so declaring `Time` here and calling
 // `Timestamp.now()` is ordinary row-checked usage (ambient default in prod,
 // `with Time = th.fixed_ms(...)` in tests).
-fn jwt_guard_apply(auth JwtAuth, next Handler[Time], req ServerRequest) Time -> ServerResponse {
+fn jwt_guard_apply[E effects](auth JwtAuth, next Handler[E Time], req ServerRequest) E Time -> ServerResponse {
     ro verdict = jwt_verify_only(auth, req)
     match verdict {
         Ok(_)  => next(req)
@@ -302,9 +302,15 @@ fn jwt_verify_only(auth JwtAuth, req ServerRequest) Time -> Result[(), HttpError
 /// production sees the real clock (`#default_handler`, D431), tests wrap
 /// with `with Time = th.fixed_ms(now_ms) { ... }`.
 #stable(since: "0.1")
-export fn require_jwt(auth JwtAuth) -> Middleware[Time] {
+export fn require_jwt(auth JwtAuth) -> Middleware[Time] => require_jwt_for[()](auth)
+
+/// JWT guard for a router with additional effects `E`.
+/// Verification still requires `Time`; the downstream handler may use
+/// the whole row `E Time`. Use `require_jwt` for a Time-only router.
+#stable(since: "0.4")
+export fn require_jwt_for[E effects](auth JwtAuth) -> Middleware[E Time] {
     ro a = auth
-    middleware[Time](fn(req ServerRequest, next Handler[Time]) Time -> ServerResponse => jwt_guard_apply(a, next, req))
+    middleware[E Time](fn(req ServerRequest, next Handler[E Time]) E Time -> ServerResponse => jwt_guard_apply[E](a, next, req))
 }
 
 // ── CookieJar (axum-extra shape) + Set-Cookie response helper ─────────────
@@ -545,8 +551,8 @@ fn fresh_session_id() Random -> str => Hex.encode(Random.bytes(16))
 // distinct names captures fine.)
 // Dispatch uses the caller's store and entropy handlers. Only the local
 // copy of the request receives the session parameter before forwarding.
-fn session_apply(cookie_name str, ttl_s int, sec bool, honly bool, ssite SameSite,
-                 next Handler[Random SessionStore], incoming ServerRequest) Random SessionStore -> ServerResponse {
+fn session_apply[E effects](cookie_name str, ttl_s int, sec bool, honly bool, ssite SameSite,
+                 next Handler[E Random SessionStore], incoming ServerRequest) E Random SessionStore -> ServerResponse {
     mut req = incoming.clone()
     match session_id_of(req, cookie_name) {
         Some(sid) => {
@@ -589,13 +595,20 @@ fn session_apply(cookie_name str, ttl_s int, sec bool, honly bool, ssite SameSit
 /// `Random` row supplies session-id entropy (§Q4) — its cryptographic
 /// strength is the installed handler's responsibility.
 #stable(since: "0.1")
-export fn session(cfg SessionConfig) -> Middleware[Random SessionStore] {
+export fn session(cfg SessionConfig) -> Middleware[Random SessionStore] => session_for[()](cfg)
+
+/// Session middleware for a router with additional effects `E`.
+/// Creating a session requires `Random` and an installed `SessionStore`;
+/// the downstream handler may use the whole row `E Random SessionStore`.
+/// Use `session` when the router needs only those two effects.
+#stable(since: "0.4")
+export fn session_for[E effects](cfg SessionConfig) -> Middleware[E Random SessionStore] {
     // Unpack OUTSIDE the closure (see session_apply note).
     ro cookie_name = cfg.cookie_name
     ro ttl_s = (cfg.ttl_ms / 1000) as int
     ro sec = cfg.secure
     ro honly = cfg.http_only
     ro ssite = cfg.same_site
-    middleware[Random SessionStore](fn(req ServerRequest, next Handler[Random SessionStore]) Random SessionStore -> ServerResponse =>
-        session_apply(cookie_name, ttl_s, sec, honly, ssite, next, req))
+    middleware[E Random SessionStore](fn(req ServerRequest, next Handler[E Random SessionStore]) E Random SessionStore -> ServerResponse =>
+        session_apply[E](cookie_name, ttl_s, sec, honly, ssite, next, req))
 }
