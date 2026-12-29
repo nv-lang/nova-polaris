@@ -7,7 +7,7 @@
 
 module main
 
-import polaris.{Log, Router, ServerRequest, ServerResponse, Json, Bearer, get, post}
+import polaris.{Log, Router, ServerRequest, ServerResponse, Json, Bearer, MethodRouter}
 import polaris.middleware.log.{AccessLog, logger}
 import polaris.static.{Static, serve_path}
 import polaris.net.{ServerPolicy}
@@ -153,7 +153,7 @@ fn build_router() Time -> Router[Time Log] {
         //    and examples/03-json-api's own note on why same-path multi-method
         //    handlers sharing captured state must be chained explicitly. ─────
         .route("/articles",
-            get(fn(req ServerRequest) -> ServerResponse {
+            MethodRouter[Time Log].new().get(fn(req ServerRequest) -> ServerResponse {
                 ro limit = match (req.query_param("limit") ?? "20").to_int() { Ok(n) => n, Err(_) => 20 }
                 ro offset = match (req.query_param("offset") ?? "0").to_int() { Ok(n) => n, Err(_) => 0 }
                 ServerResponse.json(StatusCode.OK, store.articles_page(limit, offset))
