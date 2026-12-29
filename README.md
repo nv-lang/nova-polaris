@@ -36,6 +36,16 @@ client, transport) is the [`http`](https://github.com/nv-lang/nova-http)
 package: Polaris depends on it, and it arrives transitively for most
 Polaris users.
 
+## Upgrading to 0.4.0
+
+Upgrade the Oracle compiler, standard library and runtime together to 0.1.20.
+For Oracle 0.1.19, keep Polaris 0.3.2 and its lock file.
+Set the Polaris requirement to `0.4`. Align direct dependencies with HTTP
+`0.5`, TLS `0.5` and Compress `0.4`. Run `nova update` in each project and
+commit the regenerated lock files. Use `#stable(since: "0.1")` for named
+attribute arguments. Declare or handle `Log` when using logging middleware.
+Session middleware now requires both `Random` and `SessionStore` during dispatch.
+
 ## Examples
 
 [`examples/`](examples/) — ten whole runnable applications, simplest to

@@ -6,7 +6,7 @@ version = "0.1.0"
 src = "src"
 
 [dependencies]
-polaris = { git = "https://github.com/nv-lang/nova-polaris", version = "0.3.2" }
-http = { git = "https://github.com/nv-lang/nova-http", version = "0.4.1" }
-compress = { git = "https://github.com/nv-lang/nova-compress", version = "0.3" }
-tls = { git = "https://github.com/nv-lang/nova-tls", version = "0.4" }
+polaris = { git = "https://github.com/nv-lang/nova-polaris", version = "0.4" }
+http = { git = "https://github.com/nv-lang/nova-http", version = "0.5" }
+compress = { git = "https://github.com/nv-lang/nova-compress", version = "0.4" }
+tls = { git = "https://github.com/nv-lang/nova-tls", version = "0.5" }
