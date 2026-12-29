@@ -48,7 +48,7 @@ Polaris.
 
 ## Примеры
 
-[`examples/`](examples/) — десять целых запускаемых приложений, от
+[`examples/`](examples/) — двенадцать приложений, от
 простого к сложному, каждое свой пакет: `nova build --strict-effects` и
 реально запусти. См. [`examples/README.ru.md`](examples/README.ru.md).
 

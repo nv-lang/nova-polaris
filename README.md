@@ -48,7 +48,7 @@ Session middleware now requires both `Random` and `SessionStore` during dispatch
 
 ## Examples
 
-[`examples/`](examples/) — ten whole runnable applications, simplest to
+[`examples/`](examples/) — twelve runnable applications, simplest to
 most complete, each its own package: `nova build --strict-effects` +
 actually run it. See [`examples/README.md`](examples/README.md).
 

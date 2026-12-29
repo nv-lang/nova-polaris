@@ -82,7 +82,7 @@
 module polaris
 
 import std.io.{stdout, Io, real_io}
-import std.os.{env, real_os}
+import std.os.{Os, env, real_os}
 import std.runtime.sync.{Mutex}
 
 /// Log level, Rust `log`-crate order (`Trace` lowest/noisiest .. `Error`
