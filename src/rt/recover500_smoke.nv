@@ -17,7 +17,7 @@
 module rt.recover500_smoke
 
 import std.net.{TcpListener, TcpStream, SocketAddr, real_net}
-import polaris.{Router, ServerRequest, ServerResponse, route_once}
+import polaris.{Log, Router, ServerRequest, ServerResponse, route_once}
 import polaris.net.{ServerPolicy, serve_connection}
 
 fn recover_routes() -> Router {

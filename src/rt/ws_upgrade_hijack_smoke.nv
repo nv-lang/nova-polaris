@@ -23,7 +23,7 @@
 module rt.ws_upgrade_hijack_smoke
 
 import std.net.{TcpListener, TcpStream, SocketAddr, real_net}
-import polaris.{Router, ServerRequest, ServerResponse, WebSocketUpgrade, route_once, real_log}
+import polaris.{Router, ServerRequest, ServerResponse, WebSocketUpgrade, route_once, Log, real_log}
 import polaris.ws.{Frame, OpCode, Message, WebSocket, frame_len_hint}
 import polaris.net.{ServerPolicy, serve_connection}
 

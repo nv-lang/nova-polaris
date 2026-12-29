@@ -19,7 +19,7 @@
 module rt.multipart_policy_smoke
 
 import std.net.{TcpListener, TcpStream, SocketAddr, real_net}
-import polaris.{Router, ServerRequest, ServerResponse, Multipart, real_log}
+import polaris.{Router, ServerRequest, ServerResponse, Multipart, Log, real_log}
 import polaris.net.{ServerPolicy}
 import polaris.serve.{serve_router}
 

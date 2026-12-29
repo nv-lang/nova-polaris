@@ -28,7 +28,7 @@ import std.time.duration
 
 import std.net.{TcpListener, TcpStream, SocketAddr, real_net, NetError}
 import tls.{TlsStream, TlsError, ServerConfig, ClientConfig, VerificationMode}
-import polaris.{ServerResponse, StatusCode, HeaderMap, StreamBody, real_log}
+import polaris.{Log, ServerResponse, StatusCode, HeaderMap, StreamBody, real_log}
 
 fn fixture_cert() -> []u8 => embed("testdata/localhost_cert.pem")
 fn fixture_key() -> []u8 => embed("testdata/localhost_key.pem")

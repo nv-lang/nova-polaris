@@ -25,7 +25,7 @@
 module rt.background_tasks_smoke
 
 import std.net.{TcpListener, TcpStream, SocketAddr, real_net}
-import polaris.{Router, ServerResponse, BackgroundTasks, real_log}
+import polaris.{Router, ServerResponse, BackgroundTasks, Log, real_log}
 import polaris.serve.{handle_connection_router}
 
 fn routes(ran_tx ChanWriter[bool]) -> Router {

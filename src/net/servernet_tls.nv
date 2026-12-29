@@ -33,7 +33,7 @@
 module polaris.net
 
 import tls.{TlsStream, TlsError}
-import polaris.{ServerResponse, serialize_response}
+import polaris.{Log, ServerResponse, serialize_response}
 import polaris.{serialize_response_head, encode_chunk, encode_chunk_end}
 
 /// `servernet.handle_connection`, but over an already TLS-handshaked

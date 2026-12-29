@@ -15,7 +15,7 @@ module rt.serve_router_shutdown_smoke
 
 import std.net.{TcpListener, SocketAddr, real_net}
 import std.time.duration
-import polaris.{Router, ServerRequest, ServerResponse, real_log}
+import polaris.{Router, ServerRequest, ServerResponse, Log, real_log}
 import polaris.net.{ServerPolicy}
 import polaris.serve.{serve_router}
 

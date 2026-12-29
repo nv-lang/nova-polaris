@@ -24,7 +24,7 @@
 module polaris.serve
 
 import std.net.{TcpListener, TcpStream, NetError}
-import polaris.{Router, router_callback, router_callback_with_limits}
+import polaris.{Log, Router, router_callback, router_callback_with_limits}
 import polaris.net.{handle_connection, serve as net_serve, ServerPolicy}
 
 /// `http.servernet.handle_connection`, but taking a `Router` directly (thin

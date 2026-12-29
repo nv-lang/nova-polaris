@@ -25,7 +25,7 @@ module rt.serve_graceful_shutdown_smoke
 
 import std.net.{TcpListener, SocketAddr, real_net}
 import std.time.duration
-import polaris.{ServerResponse, real_log}
+import polaris.{ServerResponse, Log, real_log}
 import polaris.net.{ServerPolicy, serve}
 
 fn echo_handler(_body []u8) -> ServerResponse => ServerResponse.text(200, "ok")

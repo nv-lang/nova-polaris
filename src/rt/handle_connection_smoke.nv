@@ -23,7 +23,7 @@
 module rt.handle_connection_smoke
 
 import std.net.{TcpListener, TcpStream, SocketAddr, real_net}
-import polaris.{Router, ServerResponse, real_log}
+import polaris.{Router, ServerResponse, Log, real_log}
 import polaris.serve.{handle_connection_router}
 
 fn health_routes() -> Router {

@@ -17,7 +17,7 @@
 module rt.background_tasks_serve_router_smoke
 
 import std.net.{TcpListener, TcpStream, SocketAddr, real_net}
-import polaris.{Router, ServerRequest, ServerResponse, BackgroundTasks, real_log}
+import polaris.{Router, ServerRequest, ServerResponse, BackgroundTasks, Log, real_log}
 import polaris.net.{ServerPolicy}
 import polaris.serve.{serve_router}
 

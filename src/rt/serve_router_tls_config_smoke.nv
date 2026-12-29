@@ -4,7 +4,7 @@ module rt.serve_router_tls_config_smoke
 import std.runtime.sync.{Mutex, AtomicIntCell}
 import std.net.{TcpListener, TcpStream, SocketAddr, real_net}
 import tls.{TlsStream, ServerConfig, ClientConfig, VerificationMode}
-import polaris.{Router, ServerRequest, ServerResponse, real_log}
+import polaris.{Router, ServerRequest, ServerResponse, Log, real_log}
 import polaris.net.{ServerPolicy}
 import polaris.serve.{serve_router_tls_with_config}
 

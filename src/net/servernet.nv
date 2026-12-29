@@ -50,7 +50,7 @@
 module polaris.net
 
 import std.net.{TcpListener, TcpStream, NetError}
-import polaris.{ServerResponse, StreamBody, serialize_response}
+import polaris.{Log, ServerResponse, StreamBody, serialize_response}
 import polaris.{serialize_response_head, encode_chunk, encode_chunk_end}
 import polaris.{BackgroundTasks}
 

@@ -14,7 +14,7 @@
 module rt.streaming_smoke
 
 import std.net.{TcpListener, TcpStream, SocketAddr, real_net}
-import polaris.{Router, ServerResponse, StreamBody, sse_event, real_log}
+import polaris.{Router, ServerResponse, StreamBody, sse_event, Log, real_log}
 import polaris.serve.{handle_connection_router}
 
 fn sse_routes() -> Router {

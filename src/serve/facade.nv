@@ -20,7 +20,7 @@
 module polaris.serve
 
 import std.net.{NetError}
-import polaris.{Router}
+import polaris.{Log, Router}
 import polaris.net.{ServerPolicy}
 
 /// Поднять сервер по адресу с политикой по умолчанию — самая короткая форма,

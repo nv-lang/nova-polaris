@@ -18,7 +18,7 @@
 module rt.ratelimit_concurrent_smoke
 
 import std.net.{TcpListener, TcpStream, SocketAddr, real_net}
-import polaris.{Router, ServerRequest, ServerResponse, real_log}
+import polaris.{Router, ServerRequest, ServerResponse, Log, real_log}
 import polaris.middleware.ratelimit.{ratelimit}
 import polaris.net.{ServerPolicy}
 import polaris.serve.{serve_router}
