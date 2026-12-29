@@ -543,15 +543,11 @@ fn fresh_session_id() Random -> str => Hex.encode(Random.bytes(16))
 // a record literal inside the closure is missed by closure capture analysis —
 // `use of undeclared identifier` in emitted C; explicit `field: name` with
 // distinct names captures fine.)
-// `req` is `mut` (D246 canon (a)): a plain in-out passthrough
-// (`session`'s closure below hands its own `mut req` through exactly
-// once, per branch). `store` is GONE (Plan 222.20 Ф.3 Волна B, §Q2
-// design-note "Совместимость с session") — `SessionStore.save(...)`
-// below is a RAW op (design-note §0 Ф-C / `log.nv`'s own raw-op discipline),
-// resolved against whatever `with SessionStore = ...` is active at request
-// time, so this fn's row stays `Random` only (no `SessionStore`, no `Time`).
+// Dispatch uses the caller's store and entropy handlers. Only the local
+// copy of the request receives the session parameter before forwarding.
 fn session_apply(cookie_name str, ttl_s int, sec bool, honly bool, ssite SameSite,
-                 next Handler[Random], mut req ServerRequest) Random -> ServerResponse {
+                 next Handler[Random SessionStore], incoming ServerRequest) Random SessionStore -> ServerResponse {
+    mut req = incoming.clone()
     match session_id_of(req, cookie_name) {
         Some(sid) => {
             // Existing session cookie: expose the id to the handler via
@@ -593,13 +589,13 @@ fn session_apply(cookie_name str, ttl_s int, sec bool, honly bool, ssite SameSit
 /// `Random` row supplies session-id entropy (§Q4) — its cryptographic
 /// strength is the installed handler's responsibility.
 #stable(since: "0.1")
-export fn session(cfg SessionConfig) -> Middleware[Random] {
+export fn session(cfg SessionConfig) -> Middleware[Random SessionStore] {
     // Unpack OUTSIDE the closure (see session_apply note).
     ro cookie_name = cfg.cookie_name
     ro ttl_s = (cfg.ttl_ms / 1000) as int
     ro sec = cfg.secure
     ro honly = cfg.http_only
     ro ssite = cfg.same_site
-    middleware[Random](fn(mut req ServerRequest, next Handler[Random]) Random -> ServerResponse =>
+    middleware[Random SessionStore](fn(req ServerRequest, next Handler[Random SessionStore]) Random SessionStore -> ServerResponse =>
         session_apply(cookie_name, ttl_s, sec, honly, ssite, next, req))
 }

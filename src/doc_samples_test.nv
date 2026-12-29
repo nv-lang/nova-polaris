@@ -408,7 +408,7 @@ fn add_tag(tag str, next Handler, req ServerRequest) -> ServerResponse {
     resp
 }
 
-fn tag_layer(tag str) -> Middleware {
+fn tag_layer(tag str) -> Middleware[()] {
     middleware(fn(req ServerRequest, next Handler) -> ServerResponse => add_tag(tag, next, req))
 }
 
@@ -563,7 +563,7 @@ test "auth: CookieJar + Set-Cookie round-trip" {
 test "auth: session assigns + persists a session id via cookie" {
     with Time = th.fixed_ms(1_000), Random = th.seeded(7), SessionStore = memory_session_store(60_000) {
         ro cfg = SessionConfig.new().with_cookie_name("sess")
-        mut r = Router[Random].new()
+        mut r = Router[Random SessionStore].new()
         r.use(session(cfg))
         r.get("/s", fn(req ServerRequest) -> ServerResponse {
             ro sid = req.param("session_id") ?? "?"

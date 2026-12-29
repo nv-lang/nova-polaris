@@ -274,11 +274,11 @@ test "SessionData: set replaces an existing key" {
 
 // ── Ф.3: session middleware e2e ──────────────────────────────────────
 // The store and entropy handlers are installed around request serving.
-// Construction only saves the middleware and records its row in Router[Random].
+// Construction only saves the middleware and records its row in Router[Random SessionStore].
 
-fn session_router() -> Router[Random] {
+fn session_router() -> Router[Random SessionStore] {
     ro cfg = SessionConfig.new().with_cookie_name("sess")
-    mut r = Router[Random].new()
+    mut r = Router[Random SessionStore].new()
     r.use(session(cfg))
     r.get("/s", fn(req ServerRequest) -> ServerResponse {
         match req.param("session_id") {

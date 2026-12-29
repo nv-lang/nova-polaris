@@ -48,7 +48,7 @@ fn mark_apply(tag str, next Handler, req ServerRequest) -> ServerResponse {
 // Flat 222.4 §4а form (closure-FULL — closure-light `|req, next|` against a
 // fn-type/newtype expectation codegens params as `nova_int`, the known
 // finding this file already documented for `fn(Handler) -> Handler`).
-fn mark(tag str) -> Middleware {
+fn mark(tag str) -> Middleware[()] {
     middleware(fn(req ServerRequest, next Handler) -> ServerResponse => mark_apply(tag, next, req))
 }
 
