@@ -315,3 +315,45 @@ test "session: existing cookie -> its id injected, no new Set-Cookie" {
         assert(!resp_contains(wire, "set-cookie"))
     }
 }
+
+test "auth middleware: session and JWT compose on a shared nested router row" {
+    ro sid = with Random = th.seeded(42) { Hex.encode(Random.bytes(16)) }
+    with Time = th.fixed_ms(1_500_000_000), Random = th.seeded(42), SessionStore = memory_session_store(60_000) {
+        ro auth = JwtAuth.new(test_secret())
+        ro cfg = SessionConfig.new().with_cookie_name("sess")
+        mut sessions = Router[Time Random SessionStore].new()
+        sessions.use(session_for[Time](cfg))
+        sessions.get("/whoami", fn(req ServerRequest) -> ServerResponse =>
+            ServerResponse.text(200, req.param("session_id") ?? "?"))!!
+
+        mut private = Router[Time Random SessionStore].new()
+        private.use(require_jwt_for[Random SessionStore](auth))
+        private.get("/me", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(200, "private"))!!
+
+        mut app = Router[Time Random SessionStore].new()
+        app.get("/public", fn(req ServerRequest) -> ServerResponse => ServerResponse.text(200, "public"))!!
+        app.nest("/session", sessions)!!
+        app.nest("/private", private)!!
+
+        ro open = serve_once(app, get_req("/public"))
+        assert(status_line(open) == "HTTP/1.1 200 OK")
+        assert(resp_contains(open, "public"))
+        ro denied = serve_once(app, get_req("/private/me"))
+        assert(status_line(denied) == "HTTP/1.1 401 Unauthorized")
+        assert(resp_contains(denied, "www-authenticate: Bearer"))
+        ro token = make_token(test_secret(), "u", 2_000_000.0)
+        ro allowed = serve_once(app, get_req_h("/private/me", "Authorization", "Bearer ${token}"))
+        assert(status_line(allowed) == "HTTP/1.1 200 OK")
+        assert(resp_contains(allowed, "private"))
+
+        ro first = serve_once(app, get_req("/session/whoami"))
+        assert(status_line(first) == "HTTP/1.1 200 OK")
+        assert(resp_contains(first, "set-cookie: sess=${sid}"))
+        assert(resp_contains(first, "\r\n\r\n${sid}"))
+        assert(SessionStore.load(sid)!!.is_some())
+        ro again = serve_once(app, get_req_h("/session/whoami", "Cookie", "sess=${sid}"))
+        assert(status_line(again) == "HTTP/1.1 200 OK")
+        assert(resp_contains(again, "\r\n\r\n${sid}"))
+        assert(!resp_contains(again, "set-cookie"))
+    }
+}
